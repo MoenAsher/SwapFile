@@ -93,6 +93,12 @@ test('three HEIC photos become three upright JPGs in one zip, without location',
   // Files finish in any order, so the numbering doesn't follow the rows.
   for (const name of ['photo.jpg', 'photo (2).jpg', 'photo (3).jpg'])
     await expect(button(page, `Save ${name}`)).toBeVisible()
+  // Browsers that can't show HEIC take the finished JPG as the row's picture.
+  const thumbs = rows(page).locator('img')
+  await expect(thumbs).toHaveCount(3)
+  await expect
+    .poll(() => thumbs.first().evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBe(60)
 
   const download = await downloadFrom(page, 'Download all (.zip)')
   expect(download.suggestedFilename()).toBe('recast-pictures.zip')

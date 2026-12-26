@@ -88,7 +88,12 @@ export function ToolPage({
   const settings = def.outputs.length > 0 && (
     <>
       <GroupBox label="Output">
-        <FormatPicker formats={def.outputs} value={format} onChange={(f) => setFormat(tool, f)} />
+        <FormatPicker
+          formats={def.outputs}
+          slow={def.slow}
+          value={format}
+          onChange={(f) => setFormat(tool, f)}
+        />
       </GroupBox>
       {extraSettings}
     </>

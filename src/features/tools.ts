@@ -10,6 +10,8 @@ export interface ToolDef {
   kinds: FileKind[]
   accept: string
   outputs: string[]
+  /** Outputs marked "Slow" in the format picker. */
+  slow?: string[]
   help?: string
 }
 
@@ -40,6 +42,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     kinds: ['video'],
     accept: '.mts,.m2ts,.mkv,.avi,video/*',
     outputs: ['MP4', 'MOV', 'MKV', 'WEBM', 'GIF'],
+    slow: ['WEBM'],
     help: 'Camera files are in PRIVATE/AVCHD/BDMV/STREAM on the SD card. Use a USB-C card reader.',
   },
   pictures: {
@@ -50,6 +53,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     kinds: ['image'],
     accept: IMAGES,
     outputs: ['JPG', 'PNG', 'WebP', 'AVIF'],
+    slow: ['AVIF'],
   },
   pdf: {
     path: '/pdf',

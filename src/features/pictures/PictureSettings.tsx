@@ -96,7 +96,7 @@ export function PictureSettings() {
               <span>Keep date &amp; camera info</span>
             </label>
             <p id={`${id}-location`} className={styles.hint}>
-              Location is always removed.
+              Location is never kept.
             </p>
           </GroupBox>
         </>

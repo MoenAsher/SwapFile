@@ -3,11 +3,13 @@ import styles from './FormatPicker.module.css'
 
 interface Props {
   formats: string[]
+  /** Formats that take much longer than the others. */
+  slow?: string[]
   value: string | undefined
   onChange: (format: string) => void
 }
 
-export function FormatPicker({ formats, value, onChange }: Props) {
+export function FormatPicker({ formats, slow, value, onChange }: Props) {
   const name = useId()
   return (
     <fieldset className={styles.picker}>
@@ -22,7 +24,10 @@ export function FormatPicker({ formats, value, onChange }: Props) {
               checked={f === value}
               onChange={() => onChange(f)}
             />
-            <span>{f}</span>
+            <span>
+              {f}
+              {slow?.includes(f) && <small> Slow</small>}
+            </span>
           </label>
         ))}
       </div>
