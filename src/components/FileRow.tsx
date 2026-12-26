@@ -14,7 +14,7 @@ function statusText(job: Job): string {
     case 'preparing':
       return 'Preparing'
     case 'converting':
-      return `Converting ${Math.round(job.progress)}%`
+      return job.progress === null ? 'Converting' : `Converting ${Math.round(job.progress)}%`
     case 'done':
       return 'Done'
     case 'failed':

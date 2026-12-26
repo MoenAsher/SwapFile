@@ -24,9 +24,11 @@ export interface Job {
   /** Per-file overrides ("Customise this file"). Batch settings apply when absent. */
   settings?: Record<string, unknown>
   status: JobStatus
-  /** 0 to 100 */
-  progress: number
+  /** 0 to 100, or null while the engine can't say. */
+  progress: number | null
   startedAt?: number
+  /** One plain sentence about the result, from the engine. */
+  note?: string
   output?: { blob: Blob; name: string; url: string }
   error?: { message: string; log: string }
 }
