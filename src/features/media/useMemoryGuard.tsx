@@ -6,7 +6,11 @@ import type { SettingsFor, UseMemoryGuard } from './contracts'
 import { isMobile } from './device'
 import { mountsInputs } from './engine'
 
+/** Files the user has already chosen to try anyway, so they aren't asked about again. */
+const accepted = new WeakSet<File>()
+
 interface Warning {
+  files: File[]
   message: string
   /** Set when more than one file is too large: the largest of them. */
   largest?: string
@@ -19,6 +23,7 @@ function warningFor(jobs: Job[], settingsFor: SettingsFor): Warning | null {
   const mounted = mountsInputs()
   const tooLarge = jobs.filter((job) => {
     const { file, probe } = job
+    if (accepted.has(file)) return false
     return checkMemory({
       inputBytes: file.size,
       // With nothing known about the file, only its own size counts.
@@ -34,6 +39,7 @@ function warningFor(jobs: Job[], settingsFor: SettingsFor): Warning | null {
   const settings = settingsFor(largest)
   const fast = settings.kind !== 'video' || settings.preset === 'fast'
   return {
+    files: tooLarge.map((job) => job.file),
     message: tooLargeMessage(largest.file.size, { mobile, fast }),
     largest: tooLarge.length > 1 ? largest.file.name : undefined,
   }
@@ -69,7 +75,10 @@ export const useMemoryGuard: UseMemoryGuard = () => {
       title="Large file"
       tone="warning"
       confirmLabel="Try anyway"
-      onConfirm={() => close(true)}
+      onConfirm={() => {
+        warning?.files.forEach((file) => accepted.add(file))
+        close(true)
+      }}
       onCancel={() => close(false)}
     >
       <p>{warning?.message}</p>

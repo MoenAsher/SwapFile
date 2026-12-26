@@ -22,3 +22,9 @@ phone() {
 
 phone -c:v libx264 -crf 30 -c:a aac clip.mp4
 phone -c:v libx265 -crf 34 -x265-params log-level=error -tag:v hev1 -c:a aac hevc.mp4
+
+# Really combed: each frame weaves two moments of a moving picture, so only yadif can undo it.
+ffmpeg -hide_banner -loglevel error -y \
+  -f lavfi -i testsrc=size=640x360:rate=50 -f lavfi -i sine=frequency=440 -t 1 \
+  -vf scroll=horizontal=0.008,tinterlace=interleave_top,fieldorder=tff \
+  -c:v libx264 -crf 28 -flags +ildct+ilme -c:a ac3 -f mpegts -mpegts_m2ts_mode 1 combed.mts

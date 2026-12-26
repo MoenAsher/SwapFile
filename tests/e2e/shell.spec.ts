@@ -194,6 +194,8 @@ test('the Video settings and dialogs fit at every size', async ({ page }) => {
   await page.getByRole('dialog').locator('summary', { hasText: 'Advanced' }).click()
   await fits(page, 'customise')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  // Gone, and its own Advanced box with it.
+  await expect(page.locator('dialog', { hasText: 'Customise this file' })).toHaveCount(0)
   await openAdvanced(page)
   await fits(page, 'advanced')
   await memoryWarning(page)

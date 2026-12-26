@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { serveCore } from '../support/ffmpeg-core'
@@ -50,19 +50,38 @@ interface Stream {
   nb_read_frames?: string
 }
 
-/** What desktop ffprobe sees in a file, counting every frame. */
-function probe(path: string): { video: Stream; audio?: Stream; format: string } {
-  let out: string
+/** Runs desktop ffmpeg or ffprobe and returns what it printed. */
+function desktop(tool: 'ffmpeg' | 'ffprobe', args: string[]): string {
   try {
-    out = execFileSync(
-      'ffprobe',
-      ['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', path],
-      { encoding: 'utf8' },
-    )
+    const run = spawnSync(tool, args, { encoding: 'utf8' })
+    if (run.error) throw run.error
+    if (run.status !== 0) throw new Error(run.stderr)
+    // The filters report on stderr.
+    return run.stdout + run.stderr
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    throw new Error('These tests check outputs with desktop ffprobe: brew install ffmpeg')
+    throw new Error(`These tests check outputs with desktop ${tool}: brew install ffmpeg`)
   }
+}
+
+/** A fingerprint of every decoded frame: equal only when the picture was copied untouched. */
+const pictureHash = (path: string) =>
+  desktop('ffmpeg', ['-v', 'error', '-i', path, '-map', '0:v', '-f', 'md5', '-']).trim()
+
+/** How many frames ffmpeg's idet filter judges combed, and how many whole. */
+function combing(path: string) {
+  const report = desktop('ffmpeg', ['-i', path, '-an', '-vf', 'idet', '-f', 'null', '-'])
+  const counts = /Multi frame detection: TFF:\s*(\d+) BFF:\s*(\d+) Progressive:\s*(\d+)/g
+  const [, top, bottom, whole] = [...report.matchAll(counts)].at(-1)!
+  return { combed: Number(top) + Number(bottom), progressive: Number(whole) }
+}
+
+/** What desktop ffprobe sees in a file, counting every frame. */
+function probe(path: string): { video: Stream; audio?: Stream; format: string } {
+  const out = desktop('ffprobe', [
+    ...['-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json'],
+    path,
+  ])
   const { streams, format } = JSON.parse(out) as {
     streams: Stream[]
     format: { format_name: string }
@@ -125,12 +144,186 @@ for (const format of ['MP4', 'MOV'] as const)
         nb_read_frames: '75',
       })
       expect(audio?.codec_name).toBe('aac')
+      // The source and the output decode to the very same pictures.
+      expect(pictureHash(path)).toBe(pictureHash(`tests/fixtures/${base}.mts`))
       const { names, brand } = boxes(path)
       expect(names.indexOf('moov')).toBeGreaterThan(-1)
       expect(names.indexOf('moov')).toBeLessThan(names.indexOf('mdat'))
       expect(brand === 'qt  ').toBe(format === 'MOV')
     }
   })
+
+/** Makes the page take any file called "huge..." for 3 GB. Its bytes stay the small clip's. */
+const fakeHugeFiles = (page: Page) =>
+  page.addInitScript(() => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!
+    Object.defineProperty(File.prototype, 'size', {
+      get(this: File) {
+        return this.name.startsWith('huge') ? 3e9 : (size.get!.call(this) as number)
+      },
+    })
+  })
+
+test('Deinterlace takes the combing out', async ({ page }) => {
+  test.slow()
+  const source = 'tests/fixtures/combed.mts'
+  expect(combing(source).combed).toBeGreaterThan(20)
+  await page.goto('/video')
+  await choose(page, clip('combed.mts', 'combed.mts'))
+  await expect(row(page, 'combed.mts')).toContainText('Fast copy', SLOW)
+  await inSettings(page, async () => {
+    await advanced(page)
+    await page.getByRole('checkbox', { name: 'Deinterlace' }).check()
+  })
+  await button(page, 'Convert 1 file').click()
+  await expect(button(page, 'Save combed.mp4')).toBeVisible(SLOW)
+  const { combed, progressive } = combing(await save(page, 'combed.mp4'))
+  expect(combed).toBe(0)
+  expect(progressive).toBeGreaterThan(20)
+})
+
+test('a row says how its file is being converted, not what the settings say now', async ({
+  page,
+}) => {
+  test.slow()
+  await page.goto('/video')
+  await choose(page, clip('a.mts'), clip('b.mts'))
+  const preset = (name: string) => inSettings(page, () => page.getByRole('radio', { name }).check())
+  await preset('Smaller file')
+  await expect(row(page, 'b.mts')).toContainText('Re-encode', SLOW)
+  await button(page, 'Convert 2 files').click()
+  await expect(row(page, 'a.mts')).toContainText('Converting', SLOW)
+  await preset('Fast, keep quality')
+  await expect(row(page, 'a.mts')).toContainText('Re-encode')
+  await expect(row(page, 'a.mts')).not.toContainText('Fast copy')
+  await expect(button(page, 'Convert again')).toBeVisible(SLOW)
+  await expect(row(page, 'a.mts')).toContainText('Re-encode')
+  await expect(row(page, 'a.mts')).not.toContainText('Fast copy')
+
+  // A file still waiting keeps following the settings.
+  await choose(page, clip('c.mts'))
+  await expect(row(page, 'c.mts')).toContainText('Fast copy', SLOW)
+  await preset('720p')
+  await expect(row(page, 'c.mts')).toContainText('Re-encode')
+})
+
+test('a cut that had to be re-encoded does not call itself a fast copy', async ({ page }) => {
+  test.slow()
+  await page.goto('/video')
+  await choose(page, clip('a.mts'))
+  await expect(row(page, 'a.mts')).toContainText('Fast copy', SLOW)
+  await inSettings(page, async () => {
+    await advanced(page)
+    await page.getByRole('textbox', { name: 'Trim start' }).fill('1')
+  })
+  await button(page, 'Convert 1 file').click()
+  await expect(button(page, 'Save a.mp4')).toBeVisible(SLOW)
+  await expect(row(page, 'a.mts')).toContainText("can't be cut without it")
+  await expect(row(page, 'a.mts')).not.toContainText('Fast copy')
+})
+
+test('a large file added during a run is asked about before it can start', async ({ page }) => {
+  test.slow()
+  await fakeHugeFiles(page)
+  await page.goto('/video')
+  await choose(page, clip('a.mts'), clip('b.mts'), clip('c.mts'))
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert 3 files').click()
+  await expect(row(page, 'a.mts')).toContainText('Converting', SLOW)
+
+  const warning = page.getByRole('dialog')
+  await choose(page, clip('huge.mts'))
+  await expect(warning).toContainText('too large')
+  await warning.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('status')).toHaveText('1 file not added.')
+  await expect(rows(page)).toHaveCount(3)
+
+  await choose(page, clip('huge.mts'))
+  await expect(warning).toBeVisible()
+  // The run goes on while the question is open.
+  await expect(row(page, 'a.mts')).toContainText('Done', SLOW)
+  await warning.getByRole('button', { name: 'Try anyway' }).click()
+  await expect(rows(page)).toHaveCount(4)
+  await expect(button(page, 'Save huge.mp4')).toBeVisible(SLOW)
+
+  // Once was enough.
+  await button(page, 'Convert again').click()
+  await expect(button(page, 'Cancel')).toBeVisible()
+  await expect(warning).toHaveCount(0)
+})
+
+for (const [route, name, source, out] of [
+  ['/video', 'a.mts', 'sample.mts', 'a.mp4'],
+  ['/pictures', 'a.heic', 'photo.heic', 'a.jpg'],
+] as const)
+  test(`Customise on ${route} closes for good when its file starts converting`, async ({
+    page,
+  }) => {
+    test.slow()
+    await page.goto(route)
+    await choose(page, clip(name, source))
+    await button(page, `Customise this file: ${name}`).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    // The dialog is modal, so only a script can start the run behind it.
+    await page.locator('.start-button').evaluate((el: HTMLElement) => el.click())
+    await expect(dialog).toHaveCount(0)
+    // The row's own button: Cancel while converting, Remove afterwards.
+    await expect(row(page, name).getByRole('button').first()).toBeFocused()
+    await expect(button(page, `Save ${out}`)).toBeVisible(SLOW)
+    await expect(dialog).toHaveCount(0)
+  })
+
+test('thumbnails let go of their files without errors', async ({ page }) => {
+  test.slow()
+  await page.goto('/video')
+  const four = ['a', 'b', 'c', 'd'].map((n) => clip(`${n}.mp4`, 'clip.mp4'))
+  for (let round = 0; round < 30; round++) {
+    await choose(page, ...four)
+    await expect(rows(page)).toHaveCount(4)
+    // By script: the rows are still changing height, which can move the button from under a tap.
+    await button(page, 'Clear list').evaluate((el: HTMLElement) => el.click())
+    await expect(rows(page)).toHaveCount(0)
+  }
+  // Long enough for the last thumbnails' files to be released.
+  await page.waitForTimeout(3500)
+})
+
+test('a closed preview lets go of its file without errors', async ({ page }) => {
+  test.slow()
+  await page.goto('/video')
+  // By script: the toast can lie over these buttons.
+  const press = (name: string) => button(page, name).evaluate((el: HTMLElement) => el.click())
+  for (let round = 0; round < 15; round++) {
+    await choose(page, clip('a.mp4', 'clip.mp4'))
+    await press('Convert 1 file')
+    await expect(button(page, 'Save a.mp4')).toBeVisible(SLOW)
+    await press('Preview a.mp4')
+    // Some rounds close at once, while the video is still being read.
+    if (round % 2) await page.waitForTimeout(150)
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+    await press('Clear list')
+  }
+  await page.waitForTimeout(3500)
+  // WebKit's own video controls log this when a dialog shuts before their icons have loaded,
+  // whether or not the file has been released.
+  problems = problems.filter((m) => !m.startsWith('Button failed to load, iconName = '))
+})
+
+test('focus stays close by when the pressed button goes away', async ({ page }) => {
+  await page.goto('/video')
+  await choose(page, clip('a.mts'))
+  const customise = button(page, 'Customise this file: a.mts')
+  await customise.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('summary').click()
+  await dialog.getByRole('slider', { name: 'Quality' }).press('ArrowRight')
+  await dialog.getByRole('button', { name: "Use the preset's quality" }).press('Enter')
+  await expect(dialog.getByRole('slider', { name: 'Quality' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Use these settings' }).click()
+  await button(page, 'Use batch settings: a.mts').press('Enter')
+  await expect(customise).toBeFocused()
+})
 
 test('720p and Deinterlace re-encode', async ({ page }) => {
   test.slow()
@@ -241,15 +434,7 @@ test('the tray says how the engine runs, and explains Slow mode', async ({ page 
 
 test('a 3 GB clip is warned about before anything starts', async ({ page }) => {
   test.slow()
-  // Only the size is faked: the bytes are the small clip's.
-  await page.addInitScript(() => {
-    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!
-    Object.defineProperty(File.prototype, 'size', {
-      get(this: File) {
-        return this.name.startsWith('huge') ? 3e9 : (size.get!.call(this) as number)
-      },
-    })
-  })
+  await fakeHugeFiles(page)
   await page.goto('/video')
   await choose(page, clip('huge.mts'))
   await expect(row(page, 'huge.mts')).toContainText('3.0 GB')

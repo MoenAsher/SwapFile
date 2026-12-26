@@ -35,7 +35,7 @@ export function FileRow({ job, onRemove, note, actions, tags }: Props) {
   const running = status === 'preparing' || status === 'converting'
 
   return (
-    <li className={styles.row}>
+    <li className={styles.row} data-job={job.id}>
       <FileThumb job={job} />
       <div className={styles.text}>
         <p className={styles.name} title={file.name}>

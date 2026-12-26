@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { TOOLS } from '../features/tools'
+import { detectFile } from '../lib/detect'
 import { countFiles, rejectedMessage } from '../lib/messages'
 import { useFocusHandover } from '../lib/useFocusHandover'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -38,6 +39,11 @@ interface Props {
    */
   createRunner?: (jobs: Job[]) => Runner | Promise<Runner | undefined>
   concurrency?: number
+  /**
+   * Asked about files picked while a run is on, since that run would start them unasked. False
+   * leaves them out.
+   */
+  admit?: (jobs: Job[]) => Promise<boolean>
   /** The "Customise this file" dialog. Rows get its buttons when this is given. */
   customise?: (job: Job, onClose: () => void) => ReactNode
   /** Lines under a file, such as the way it will be converted. */
@@ -56,6 +62,7 @@ export function ToolPage({
   settings: ownSettings,
   createRunner,
   concurrency,
+  admit,
   customise,
   tags,
   notices,
@@ -66,7 +73,7 @@ export function ToolPage({
   const navigate = useNavigate()
   const location = useLocation()
   const allJobs = useQueue((s) => s.jobs)
-  const { addFiles, removeJob, clearTool } = useQueue.getState()
+  const { addDetected, removeJob, clearTool } = useQueue.getState()
   const jobs = allJobs.filter((j) => j.tool === tool)
   const startedAt = useRuns((s) => s.startedAt[tool])
   const running = startedAt !== undefined
@@ -88,9 +95,24 @@ export function ToolPage({
   )
 
   async function add(files: File[]) {
-    const { added, rejected } = await addFiles(tool, files)
+    let items = await Promise.all(
+      files.map(async (file) => ({ file, detected: await detectFile(file) })),
+    )
+    const usable = items.flatMap(({ file, detected: { kind, format } }): Job[] =>
+      kind !== 'unknown' && def.kinds.includes(kind)
+        ? [{ id: file.name, tool, file, kind, format, status: 'waiting', progress: 0 }]
+        : [],
+    )
+    let withheld = 0
+    const midRun = useRuns.getState().startedAt[tool] !== undefined
+    if (admit && midRun && usable.length && !(await admit(usable))) {
+      withheld = usable.length
+      items = items.filter(({ file }) => !usable.some((job) => job.file === file))
+    }
+    const { added, rejected } = addDetected(tool, items)
     const parts = []
     if (added) parts.push(`${countFiles(added)} added.`)
+    if (withheld) parts.push(`${countFiles(withheld)} not added.`)
     if (rejected.length) parts.push(rejectedMessage(rejected, def.heading))
     setMessage(parts.join(' '))
   }
@@ -130,7 +152,11 @@ export function ToolPage({
             type="button"
             className="textButton"
             aria-label={`Use batch settings: ${job.file.name}`}
-            onClick={() => applySettings(job, undefined)}
+            onClick={(e) => {
+              // This button goes away, so focus moves to the one beside it.
+              ;(e.currentTarget.previousElementSibling as HTMLElement).focus()
+              applySettings(job, undefined)
+            }}
           >
             Use batch settings
           </button>
@@ -276,11 +302,15 @@ export function ToolPage({
         </Sheet>
       )}
 
-      {custom && !busy(custom) && customise?.(custom, () => setCustomising(undefined))}
+      {custom && customise?.(custom, () => setCustomising(undefined))}
 
       {preview && previewing && (
-        <PreviewDialog title={previewing.name} onClose={() => setPreviewing(undefined)}>
-          {preview(previewing)}
+        <PreviewDialog
+          title={previewing.name}
+          blob={previewing.blob}
+          onClose={() => setPreviewing(undefined)}
+        >
+          {(url) => preview({ ...previewing, url })}
         </PreviewDialog>
       )}
     </div>
