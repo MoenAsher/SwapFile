@@ -1,0 +1,39 @@
+.engine .body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.body button {
+  justify-self: start;
+  padding-left: 0;
+}
+
+.log {
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  background: var(--bevel-lo);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--warn);
+  background: var(--window);
+}
+
+.video {
+  max-width: 100%;
+  max-height: 60dvh;
+}

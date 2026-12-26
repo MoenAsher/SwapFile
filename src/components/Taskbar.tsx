@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { TaskbarProps } from './contracts'
 import { Elapsed } from './ElapsedTime'
 import styles from './Taskbar.module.css'
@@ -6,6 +6,10 @@ import styles from './Taskbar.module.css'
 /** Main action, kept within thumb reach while the file list scrolls. */
 export function Taskbar({ children, status, runningSince }: TaskbarProps) {
   const bar = useRef<HTMLDivElement>(null)
+  const [explaining, setExplaining] = useState(false)
+  const explanationId = useId()
+  // The one status that needs explaining. A button, so touch and keyboard reach it.
+  const slow = status === 'Slow mode'
 
   // Toasts sit above the bar, whose height varies and which rests above the footer at the
   // end of the page. So they are told how far its top is from the bottom of the screen.
@@ -33,9 +37,28 @@ export function Taskbar({ children, status, runningSince }: TaskbarProps) {
   return (
     <div ref={bar} className={`taskbar ${styles.bar}`} data-testid="taskbar">
       {children}
+      {slow && (
+        <p id={explanationId} className={styles.explanation} hidden={!explaining}>
+          This browser can only use one processor core here, so converting takes longer. Fast copies
+          are still quick.
+        </p>
+      )}
       {(status || runningSince !== undefined) && (
         <div className={styles.tray}>
-          {status && <span>{status}</span>}
+          {slow ? (
+            <button
+              type="button"
+              className={styles.why}
+              aria-expanded={explaining}
+              aria-controls={explanationId}
+              onClick={() => setExplaining(!explaining)}
+              onKeyDown={(e) => e.key === 'Escape' && setExplaining(false)}
+            >
+              {status}
+            </button>
+          ) : (
+            status && <span>{status}</span>
+          )}
           {runningSince !== undefined && (
             <span className={styles.clock}>
               <Elapsed since={runningSince} />

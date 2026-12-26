@@ -23,7 +23,12 @@ function statusText(job: Job): string {
   }
 }
 
-export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
+type Props = FileRowProps & {
+  /** Short labels about how the file will be converted. */
+  tags?: string[]
+}
+
+export function FileRow({ job, onRemove, note, actions, tags }: Props) {
   const [showLog, setShowLog] = useState(false)
   const { file, format, status, error, output, startedAt } = job
   const [start, end] = middleSplit(file.name)
@@ -86,8 +91,9 @@ export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
           {output.name} <span>{formatBytes(output.blob.size)}</span>
         </p>
       )}
+      {tags && tags.length > 0 && <p className={styles.note}>{tags.join(' · ')}</p>}
       {note && <p className={styles.note}>{note}</p>}
-      {status === 'done' && actions && <div className={styles.actions}>{actions}</div>}
+      {!running && actions && <div className={styles.actions}>{actions}</div>}
       {running && (
         <div className={styles.progress}>
           <SegmentedProgress

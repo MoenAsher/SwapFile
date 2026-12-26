@@ -11,6 +11,7 @@ import { useFormat, useSettings } from '../queue/settings'
 import { useQueue } from '../queue/store'
 import type { Job, ToolId } from '../queue/types'
 import { AppWindow } from './AppWindow'
+import { applySettings } from './customise'
 import { DropZone } from './DropZone'
 import { FileRow } from './FileRow'
 import { FormatPicker } from './FormatPicker'
@@ -29,11 +30,22 @@ type Output = NonNullable<Job['output']>
 
 interface Props {
   tool: ToolId
-  /** Settings groups shown under "Output". */
+  /** The batch's settings groups. Without them, a tool with outputs offers its formats. */
   settings?: ReactNode
-  /** Makes the converter for one run. A tool without it can't convert yet. */
-  createRunner?: () => Runner
+  /**
+   * Makes the converter for one run over these files, or nothing when the user backs out. A tool
+   * without it can't convert yet.
+   */
+  createRunner?: (jobs: Job[]) => Runner | Promise<Runner | undefined>
   concurrency?: number
+  /** The "Customise this file" dialog. Rows get its buttons when this is given. */
+  customise?: (job: Job, onClose: () => void) => ReactNode
+  /** Lines under a file, such as the way it will be converted. */
+  tags?: (job: Job) => string[]
+  /** Anything to say above the file list. */
+  notices?: ReactNode
+  /** Tray text in the taskbar. */
+  status?: string
   /** Shows a finished file in a dialog. */
   preview?: (output: Output) => ReactNode
 }
@@ -41,9 +53,13 @@ interface Props {
 /** The add, choose, convert flow that every converter shares. */
 export function ToolPage({
   tool,
-  settings: extraSettings,
+  settings: ownSettings,
   createRunner,
   concurrency,
+  customise,
+  tags,
+  notices,
+  status,
   preview,
 }: Props) {
   const def = TOOLS[tool]
@@ -60,6 +76,8 @@ export function ToolPage({
     j.status === 'done' && j.output ? [{ name: j.output.name, blob: j.output.blob }] : [],
   )
   const [previewing, setPreviewing] = useState<Output>()
+  const [customising, setCustomising] = useState<string>()
+  const custom = jobs.find((j) => j.id === customising)
   const format = useFormat(tool)
   const setFormat = useSettings((s) => s.setFormat)
   const wide = useMediaQuery('(min-width: 64rem)')
@@ -77,16 +95,55 @@ export function ToolPage({
     setMessage(parts.join(' '))
   }
 
-  function convert() {
+  async function convert() {
     if (!createRunner) return
+    const runner = await createRunner(waiting ? jobs.filter((j) => j.status === 'waiting') : jobs)
+    if (!runner) return
     if (!waiting) resetJobs(tool)
-    void run(tool, createRunner(), concurrency)
+    void run(tool, runner, concurrency)
+  }
+
+  const busy = (job: Job) => job.status === 'preparing' || job.status === 'converting'
+
+  function rowActions(job: Job) {
+    if (!job.output && !customise) return undefined
+    return (
+      <>
+        {job.output && (
+          <ResultActions
+            output={job.output}
+            onPreview={preview && (() => setPreviewing(job.output))}
+          />
+        )}
+        {customise && (
+          <button
+            type="button"
+            className="textButton"
+            aria-label={`Customise this file: ${job.file.name}`}
+            onClick={() => setCustomising(job.id)}
+          >
+            Customise this file
+          </button>
+        )}
+        {customise && job.settings && (
+          <button
+            type="button"
+            className="textButton"
+            aria-label={`Use batch settings: ${job.file.name}`}
+            onClick={() => applySettings(job, undefined)}
+          >
+            Use batch settings
+          </button>
+        )}
+      </>
+    )
   }
 
   const mainButton = useFocusHandover()
 
-  const settings = def.outputs.length > 0 && (
-    <>
+  const settings =
+    ownSettings ??
+    (def.outputs.length > 0 && (
       <GroupBox label="Output">
         <FormatPicker
           formats={def.outputs}
@@ -95,9 +152,7 @@ export function ToolPage({
           onChange={(f) => setFormat(tool, f)}
         />
       </GroupBox>
-      {extraSettings}
-    </>
-  )
+    ))
   const showPanel = Boolean(settings) && wide && !minimised
 
   return (
@@ -124,6 +179,7 @@ export function ToolPage({
               <p role="status" className={styles.message}>
                 {message}
               </p>
+              {notices}
               {jobs.length === 0 ? (
                 <p className={styles.help}>No files yet.</p>
               ) : (
@@ -133,20 +189,13 @@ export function ToolPage({
                       <FileRow
                         key={job.id}
                         job={job}
-                        onRemove={() =>
-                          job.status === 'preparing' || job.status === 'converting'
-                            ? cancelJob(job.id)
-                            : removeJob(job.id)
-                        }
+                        onRemove={() => (busy(job) ? cancelJob(job.id) : removeJob(job.id))}
                         note={job.note}
-                        actions={
-                          job.output && (
-                            <ResultActions
-                              output={job.output}
-                              onPreview={preview && (() => setPreviewing(job.output))}
-                            />
-                          )
-                        }
+                        tags={[
+                          ...(tags?.(job) ?? []),
+                          ...(job.settings ? ['Custom settings'] : []),
+                        ]}
+                        actions={rowActions(job)}
                       />
                     ))}
                   </ul>
@@ -181,7 +230,7 @@ export function ToolPage({
       </AppWindow>
 
       {jobs.length > 0 && (
-        <Taskbar runningSince={startedAt}>
+        <Taskbar runningSince={startedAt} status={status}>
           {!createRunner ? (
             <>
               <p className={styles.note}>Converting isn't switched on in this build yet.</p>
@@ -203,7 +252,12 @@ export function ToolPage({
               </div>
             </>
           ) : (
-            <button ref={mainButton} type="button" className="start-button" onClick={convert}>
+            <button
+              ref={mainButton}
+              type="button"
+              className="start-button"
+              onClick={() => void convert()}
+            >
               {waiting ? `Convert ${countFiles(waiting)}` : 'Convert again'}
             </button>
           )}
@@ -221,6 +275,8 @@ export function ToolPage({
           {settings}
         </Sheet>
       )}
+
+      {custom && !busy(custom) && customise?.(custom, () => setCustomising(undefined))}
 
       {preview && previewing && (
         <PreviewDialog title={previewing.name} onClose={() => setPreviewing(undefined)}>

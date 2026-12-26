@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { serveCore } from '../support/ffmpeg-core'
 
 const ROUTES = [
   '/',
@@ -37,6 +38,49 @@ async function finishedPictures(page: Page) {
   await page.getByRole('button', { name: 'Dismiss: Some files failed' }).click()
 }
 
+/** Lets sheets finish sliding before anything is measured. */
+const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  )
+
+/** A Video page with a clip the engine has looked into. */
+async function videoWithFile(page: Page) {
+  const buffer = readFileSync('tests/fixtures/sample.mts')
+  await page.goto('/video')
+  await choose(page, { name: LONG, mimeType: '', buffer })
+  await expect(page.getByText('Fast copy')).toBeVisible({ timeout: 60_000 })
+}
+
+/** Opens the batch's settings, with the Advanced box open. */
+async function openAdvanced(page: Page) {
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  if (await settings.isVisible()) await settings.click()
+  await page.locator('summary', { hasText: 'Advanced' }).click()
+  await settled(page)
+}
+
+/** Fakes a huge clip and presses Convert, so the memory warning opens. */
+async function memoryWarning(page: Page) {
+  await page.addInitScript(() => {
+    const size = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!
+    Object.defineProperty(File.prototype, 'size', {
+      get(this: File) {
+        return this.name.startsWith('huge') ? 3e9 : (size.get!.call(this) as number)
+      },
+    })
+  })
+  await page.goto('/video')
+  await choose(page, file('huge.mts'))
+  await page.getByRole('button', { name: 'Convert 1 file' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+
 /** Axe faults on the page as it stands. */
 async function faults(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -44,7 +88,8 @@ async function faults(page: Page, where: string) {
 }
 
 let problems: string[]
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page, context }) => {
+  await serveCore(context)
   problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => {
@@ -84,8 +129,25 @@ test('finished pictures and every settings group have no accessibility faults', 
   expect(await faults(page, 'settings')).toEqual([])
 })
 
-test('nothing scrolls sideways and tap targets are 48px, at every size', async ({ page }) => {
+test('Video with files, Advanced, Customise and the warning have no accessibility faults', async ({
+  page,
+}) => {
   test.slow()
+  await videoWithFile(page)
+  expect(await faults(page, 'video')).toEqual([])
+  await openAdvanced(page)
+  expect(await faults(page, 'advanced')).toEqual([])
+  await page.reload()
+  await videoWithFile(page)
+  await page.getByRole('button', { name: `Customise this file: ${LONG}` }).click()
+  await page.getByRole('dialog').locator('summary', { hasText: 'Advanced' }).click()
+  expect(await faults(page, 'customise')).toEqual([])
+  await memoryWarning(page)
+  expect(await faults(page, 'warning')).toEqual([])
+})
+
+/** No sideways scrolling, and nothing to press that is under 48px, in every given size. */
+async function fits(page: Page, where: string) {
   const sizes: [number, number][] = [
     [320, 640],
     [375, 667],
@@ -94,22 +156,48 @@ test('nothing scrolls sideways and tap targets are 48px, at every size', async (
     [1280, 800],
     [780, 360],
   ]
-  for (const route of ['/', '/video', '/pictures', '/pdf', '/about']) {
-    if (route === '/pictures') await finishedPictures(page)
-    else await page.goto(route)
-    if (route === '/video') await choose(page, file(LONG))
-    for (const [width, height] of sizes) {
-      await page.setViewportSize({ width, height })
-      const report = await page.evaluate(() => ({
+  const before = page.viewportSize()!
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    const report = () =>
+      page.evaluate(() => ({
         overflow: document.documentElement.scrollWidth - innerWidth,
-        small: [...document.querySelectorAll('button, nav a, header a, main ul a, footer a')]
+        small: [
+          ...document.querySelectorAll('button, summary, nav a, header a, main ul a, footer a'),
+        ]
           .map((el) => ({ box: el.getBoundingClientRect(), text: el.textContent }))
           .filter(({ box }) => box.width > 0 && (box.height < 47.5 || box.width < 47.5))
           .map(({ text }) => text),
       }))
-      expect(report, `${route} at ${width}x${height}`).toEqual({ overflow: 0, small: [] })
-    }
+    // Polled: the page lays itself out again a moment after it is resized.
+    await expect
+      .poll(report, { message: `${where} at ${width}x${height}` })
+      .toEqual({ overflow: 0, small: [] })
   }
+  await page.setViewportSize(before)
+}
+
+test('nothing scrolls sideways and tap targets are 48px, at every size', async ({ page }) => {
+  test.slow()
+  for (const route of ['/', '/video', '/pictures', '/pdf', '/about']) {
+    if (route === '/pictures') await finishedPictures(page)
+    else if (route === '/video') await videoWithFile(page)
+    else await page.goto(route)
+    await fits(page, route)
+  }
+})
+
+test('the Video settings and dialogs fit at every size', async ({ page }) => {
+  test.slow()
+  await videoWithFile(page)
+  await page.getByRole('button', { name: `Customise this file: ${LONG}` }).click()
+  await page.getByRole('dialog').locator('summary', { hasText: 'Advanced' }).click()
+  await fits(page, 'customise')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await openAdvanced(page)
+  await fits(page, 'advanced')
+  await memoryWarning(page)
+  await fits(page, 'warning')
 })
 
 test('Home sends mixed files to the right tools', async ({ page }) => {

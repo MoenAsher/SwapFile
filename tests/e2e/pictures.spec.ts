@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Download, type Page } from '@playwright/test'
+import { serveCore } from '../support/ffmpeg-core'
 
 const fixture = (name: string) => readFileSync(`tests/fixtures/${name}`)
 const picture = (name: string, source = 'photo.heic') => ({
@@ -212,7 +213,9 @@ test('cancelling mid-batch keeps finished files and frees the rest at once', asy
 
 test('Show all files accepts a camera clip and still refuses what Video cannot use', async ({
   page,
+  context,
 }) => {
+  await serveCore(context)
   await page.goto('/video')
   const pick = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
     const chooser = page.waitForEvent('filechooser')

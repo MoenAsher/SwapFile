@@ -1,39 +1,57 @@
 import { useEffect, useRef, useState } from 'react'
+import { Film } from 'lucide-react'
 import type { Job } from '../queue/types'
 import styles from './FileRow.module.css'
 
-/** Picture or first video frame. Shows the format name when the browser can't decode the file. */
+/**
+ * Picture or first video frame. A file the browser can't show takes its converted result instead,
+ * and until then a film glyph for video or the format name for anything else.
+ */
 export function FileThumb({ job }: { job: Job }) {
-  const { kind, format } = job
-  // Most browsers can't show HEIC, but they can show what it was converted to.
-  const source = (format === 'heic' || format === 'heif') && job.output ? job.output.blob : job.file
+  const { kind, format, file, output } = job
   const media = useRef<HTMLImageElement & HTMLVideoElement>(null)
-  const [failed, setFailed] = useState<Blob>()
-  const Tag = kind === 'image' ? 'img' : kind === 'video' ? 'video' : null
-  const showMedia = Tag !== null && failed !== source
+  const [failed, setFailed] = useState<Blob[]>([])
+  const heic = format === 'heic' || format === 'heif'
+  // HEIC is swapped at once: few browsers show it, and the JPG is cheaper to draw.
+  const source = output && (heic || failed.includes(file)) ? output.blob : file
+  const shown = source === file ? kind : source.type.startsWith('video/') ? 'video' : 'image'
+  const Tag = shown === 'image' ? 'img' : shown === 'video' ? 'video' : null
+  const showMedia = Tag !== null && !failed.includes(source)
+  const fail = () => setFailed((all) => [...all, source])
 
   useEffect(() => {
     const el = media.current
     if (!el || !showMedia) return
     const url = URL.createObjectURL(source)
     // iOS paints a poster frame only when asked for a time past zero.
-    el.src = kind === 'video' ? `${url}#t=0.1` : url
+    el.src = Tag === 'video' ? `${url}#t=0.1` : url
     return () => {
       el.removeAttribute('src')
       // Stops a video's pending reads, which would fail once the URL is gone.
-      if (kind === 'video') el.load()
+      if (Tag === 'video') el.load()
       URL.revokeObjectURL(url)
     }
-  }, [source, kind, showMedia])
+  }, [source, Tag, showMedia])
 
   return (
     <span className={styles.thumb} aria-hidden>
       {showMedia ? (
         <Tag
+          key={Tag}
           ref={media}
-          onError={() => setFailed(source)}
-          {...(Tag === 'video' ? { muted: true, playsInline: true, preload: 'metadata' } : {})}
+          onError={fail}
+          {...(Tag === 'video'
+            ? {
+                muted: true,
+                playsInline: true,
+                preload: 'metadata',
+                // Sound it can play, but no picture.
+                onLoadedMetadata: () => media.current?.videoWidth === 0 && fail(),
+              }
+            : {})}
         />
+      ) : kind === 'video' ? (
+        <Film size={20} strokeWidth={1.5} />
       ) : (
         format.toUpperCase()
       )}

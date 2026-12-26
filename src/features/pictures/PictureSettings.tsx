@@ -1,6 +1,8 @@
 import { useId } from 'react'
+import { FormatPicker } from '../../components/FormatPicker'
 import { GroupBox } from '../../components/GroupBox'
-import { maxEdge, SIZES, useFormat, useSettings } from '../../queue/settings'
+import { maxEdge, SIZES, type PictureChoices } from '../../queue/settings'
+import { TOOLS } from '../tools'
 import styles from './PictureSettings.module.css'
 
 const SIZE_LABELS: Record<(typeof SIZES)[number], string> = {
@@ -11,15 +13,29 @@ const SIZE_LABELS: Record<(typeof SIZES)[number], string> = {
   custom: 'Custom',
 }
 
-/** The groups under "Output". JPG and PNG leave out the ones that would do nothing. */
-export function PictureSettings() {
-  const format = useFormat('pictures')
-  const choices = useSettings((s) => s.pictures)
-  const set = useSettings((s) => s.setPictures)
+export type FileChoices = PictureChoices & { format: string }
+
+interface Props {
+  value: FileChoices
+  onChange: (next: FileChoices) => void
+}
+
+/** Every picture setting, for the batch or one file. Leaves out what would do nothing. */
+export function PictureSettings({ value: choices, onChange }: Props) {
+  const { format } = choices
+  const set = (patch: Partial<FileChoices>) => onChange({ ...choices, ...patch })
   const id = useId()
 
   return (
     <>
+      <GroupBox label="Output">
+        <FormatPicker
+          formats={TOOLS.pictures.outputs}
+          slow={TOOLS.pictures.slow}
+          value={format}
+          onChange={(next) => set({ format: next })}
+        />
+      </GroupBox>
       {format !== 'PNG' && (
         <GroupBox label="Quality">
           <label className={styles.field}>
