@@ -1,0 +1,9 @@
+Input #0, mpegts, from 'input':
+  Duration: 00:00:01.01, start: 1.460867, bitrate: 1346 kb/s
+  Program 1 
+    Metadata:
+      service_name    : Service01
+      service_provider: FFmpeg
+  Stream #0:0[0x100]: Video: h264 (High) ([27][0][0][0] / 0x001B), yuv420p(bottom first), 640x360 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 90k tbn
+  Stream #0:1[0x101]: Audio: ac3 (AC-3 / 0x332D4341), 44100 Hz, 5.1(side), fltp, 448 kb/s
+At least one output file must be specified

@@ -1,0 +1,11 @@
+Input #0, mp3, from 'input':
+  Metadata:
+    encoder         : Lavf61.7.100
+  Duration: 00:00:01.04, start: 0.025056, bitrate: 209 kb/s
+  Stream #0:0: Audio: mp3 (mp3float), 44100 Hz, stereo, fltp, 128 kb/s
+      Metadata:
+        encoder         : Lavc61.19
+  Stream #0:1: Video: mjpeg (Baseline), yuvj420p(pc, bt470bg/unknown/unknown), 300x300 [SAR 1:1 DAR 1:1], 90k tbr, 90k tbn (attached pic)
+      Metadata:
+        comment         : Other
+At least one output file must be specified
