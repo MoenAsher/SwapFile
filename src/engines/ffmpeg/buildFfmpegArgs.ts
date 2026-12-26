@@ -1,0 +1,201 @@
+import { ConversionError } from '../../lib/errors'
+import { presetFor } from './presets'
+import {
+  INPUT_PATH,
+  outputPath,
+  type AudioFormat,
+  type AudioSettings,
+  type AudioStream,
+  type BuildFfmpegArgs,
+  type ConvertSettings,
+  type OutputDuration,
+  type ProbeResult,
+  type Trim,
+  type VideoPathFor,
+  type VideoSettings,
+  type VideoStream,
+} from './types'
+
+const DEFAULT_AUDIO_KBPS = 192
+const GIF_WIDTH = 480
+const GIF_FPS = 12
+/** Seconds decoded and thrown away before a re-encoded cut: more than a camera's keyframe gap. */
+const PREROLL = 3
+
+const isGif = (settings: VideoSettings) => settings.format === 'gif' || settings.preset === 'gif'
+
+/** Drops whichever ends of a trim make no sense for this clip. */
+function cleanTrim(trim: Trim, duration: number | null): Trim {
+  const positive = (s: number | null) => (s !== null && Number.isFinite(s) && s > 0 ? s : null)
+  let start = positive(trim.start)
+  if (start !== null && duration !== null && start >= duration) start = null
+  const end = trim.end !== null && Number.isFinite(trim.end) && trim.end >= 0 ? trim.end : null
+  if (end !== null && end <= (start ?? 0)) return { start: null, end: null }
+  return { start, end }
+}
+
+export const outputDuration: OutputDuration = (probe, settings) => {
+  const { start, end } = cleanTrim(settings.trim, probe.duration)
+  const stop = end === null ? probe.duration : Math.min(end, probe.duration ?? end)
+  return stop === null ? null : stop - (start ?? 0)
+}
+
+/** The height to scale down to, or null when the picture keeps its size. Never enlarges. */
+export function scaledHeight(video: VideoStream, settings: VideoSettings): number | null {
+  const wanted = settings.height ?? presetFor(settings.preset).height
+  if (wanted === null || video.height <= wanted) return null
+  return wanted - (wanted % 2)
+}
+
+export const videoPathFor: VideoPathFor = (probe, settings) => {
+  const { format, preset, height, crf, fps, deinterlace } = settings
+  const untouched =
+    preset === 'fast' && height === null && crf === null && fps === null && !deinterlace
+  if (!untouched || isGif(settings) || format === 'webm') return 'encode'
+  if (format === 'mkv') return 'copy'
+  const codec = probe.video?.codec
+  return codec === 'h264' || codec === 'hevc' ? 'copy' : 'encode'
+}
+
+/** libopus refuses some surround layouts (AC-3's 5.1 among them), so those become stereo. */
+function opusArgs(audio: AudioStream, kbps: number): string[] {
+  const downmix = (audio.channels ?? 0) > 2 ? ['-ac', '2'] : []
+  return ['-c:a', 'libopus', '-b:a', `${kbps}k`, ...downmix]
+}
+
+function videoSoundArgs(audio: AudioStream, settings: VideoSettings): string[] {
+  const wanted = settings.audioBitrate ?? presetFor(settings.preset).audioBitrate
+  if (settings.format === 'webm') return opusArgs(audio, wanted ?? DEFAULT_AUDIO_KBPS)
+  const anySound = settings.format === 'mkv' && settings.preset === 'fast'
+  if (wanted === null && (anySound || audio.codec === 'aac')) return ['-c:a', 'copy']
+  return ['-c:a', 'aac', '-b:a', `${wanted ?? DEFAULT_AUDIO_KBPS}k`]
+}
+
+function pictureArgs(probe: ProbeResult, video: VideoStream, settings: VideoSettings): string[] {
+  const { format } = settings
+  const apple = format === 'mp4' || format === 'mov'
+  if (videoPathFor(probe, settings) === 'copy') {
+    return ['-c:v', 'copy', ...(apple && video.codec === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
+  }
+
+  const height = scaledHeight(video, settings)
+  const filters: string[] = []
+  if (settings.deinterlace) filters.push('yadif')
+  if (height !== null) filters.push(`scale=-2:${height}`)
+  // H.264 in yuv420p can't have an odd side.
+  else if (format !== 'webm' && (video.width % 2 || video.height % 2)) {
+    filters.push('scale=trunc(iw/2)*2:trunc(ih/2)*2')
+  }
+  if (settings.fps !== null) filters.push(`fps=${settings.fps}`)
+
+  const crf = String(settings.crf ?? presetFor(settings.preset).crf)
+  const encoder =
+    format === 'webm'
+      ? ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1'].concat([
+          '-crf',
+          crf,
+          '-b:v',
+          '0',
+        ])
+      : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', crf]
+  return [...(filters.length ? ['-vf', filters.join(',')] : []), ...encoder, '-pix_fmt', 'yuv420p']
+}
+
+function gifArgs(video: VideoStream, settings: VideoSettings): string[] {
+  const height = scaledHeight(video, settings)
+  const scale =
+    settings.height === null
+      ? `scale='min(${GIF_WIDTH},iw)':-1:flags=lanczos`
+      : height !== null && `scale=-2:${height}:flags=lanczos`
+  const filters = [
+    settings.deinterlace && 'yadif',
+    `fps=${settings.fps ?? GIF_FPS}`,
+    scale,
+    'split[a][b];[a]palettegen[p];[b][p]paletteuse[v]',
+  ].filter(Boolean)
+  return ['-filter_complex', `[0:${video.index}]${filters.join(',')}`, '-map', '[v]']
+}
+
+function videoArgs(probe: ProbeResult, settings: VideoSettings): string[] {
+  const { video, audio } = probe
+  if (!video) {
+    throw new ConversionError("This file has no picture, so it can't be converted as a video.")
+  }
+  if (isGif(settings)) return gifArgs(video, settings)
+
+  const sound = audio && !settings.mute ? audio : null
+  const apple = settings.format === 'mp4' || settings.format === 'mov'
+  return [
+    '-map',
+    `0:${video.index}`,
+    ...(sound ? ['-map', `0:${sound.index}`] : []),
+    ...pictureArgs(probe, video, settings),
+    ...(sound ? videoSoundArgs(sound, settings) : audio ? ['-an'] : []),
+    ...(apple ? ['-movflags', '+faststart'] : []),
+  ]
+}
+
+function encoderFor(audio: AudioStream, format: AudioFormat, bitrate: number | null): string[] {
+  const kbps = bitrate ?? DEFAULT_AUDIO_KBPS
+  switch (format) {
+    case 'mp3':
+      return ['-c:a', 'libmp3lame', '-b:a', `${kbps}k`]
+    case 'm4a':
+      if (audio.codec === 'aac' && bitrate === null) return ['-c:a', 'copy']
+      return ['-c:a', 'aac', '-b:a', `${kbps}k`]
+    case 'wav':
+      return ['-c:a', 'pcm_s16le']
+    case 'flac':
+      return ['-c:a', 'flac']
+    case 'ogg':
+      return opusArgs(audio, kbps)
+  }
+}
+
+function audioArgs(probe: ProbeResult, settings: AudioSettings): string[] {
+  const { audio } = probe
+  if (!audio) throw new ConversionError('This file has no sound to save.')
+  return [
+    '-map',
+    `0:${audio.index}`,
+    '-vn',
+    ...encoderFor(audio, settings.format, settings.audioBitrate),
+  ]
+}
+
+const extensionFor = (settings: ConvertSettings) =>
+  settings.kind === 'video' && isGif(settings) ? 'gif' : settings.format
+
+/** Times to the millisecond, so subtraction noise never reaches a command. */
+const millis = (seconds: number) => Number(seconds.toFixed(3))
+
+/**
+ * Trim options, each side of `-i`. Seeking before it counts from the start of the clip whatever its
+ * first timestamp is. In a transport stream that seek can land between keyframes, so a re-encode
+ * seeks early and cuts again once it has a whole picture.
+ */
+function trimArgs(probe: ProbeResult, settings: ConvertSettings) {
+  const { start, end } = cleanTrim(settings.trim, probe.duration)
+  const encodes = settings.kind === 'video' && videoPathFor(probe, settings) === 'encode'
+  const seek = start !== null && encodes ? millis(Math.max(0, start - PREROLL)) : start
+  const rest = start === null || seek === null ? 0 : millis(start - seek)
+  return {
+    before: [...(seek ? ['-ss', String(seek)] : []), ...(end === null ? [] : ['-to', String(end)])],
+    after: rest ? ['-ss', String(rest)] : [],
+  }
+}
+
+export const buildFfmpegArgs: BuildFfmpegArgs = (probe, settings) => {
+  const trim = trimArgs(probe, settings)
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-y',
+    ...trim.before,
+    '-i',
+    INPUT_PATH,
+    ...trim.after,
+    ...(settings.kind === 'video' ? videoArgs(probe, settings) : audioArgs(probe, settings)),
+    outputPath(extensionFor(settings)),
+  ]
+}

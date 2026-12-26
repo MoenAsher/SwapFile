@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_VIDEO_SETTINGS,
+  type AudioSettings,
+  type ProbeResult,
+  type VideoSettings,
+} from '../../src/engines/ffmpeg/types'
+import {
+  checkMemory,
+  expectedOutputBytes,
+  tooLargeMessage,
+  type MemoryCheck,
+} from '../../src/lib/memory'
+
+const check = (changes: Partial<MemoryCheck>) =>
+  checkMemory({ inputBytes: 0, outputBytes: 0, mounted: true, mobile: true, ...changes })
+
+describe('checkMemory', () => {
+  it('counts the input once when mounted, twice when copied, plus the output', () => {
+    expect(check({ inputBytes: 5e8, outputBytes: 1e8 }).needBytes).toBe(6e8)
+    expect(check({ inputBytes: 5e8, outputBytes: 1e8, mounted: false }).needBytes).toBe(11e8)
+  })
+
+  it('allows 1.2 GB on phones and 2 GB on desktop, inclusive', () => {
+    expect(check({ inputBytes: 1.2e9 })).toMatchObject({ limitBytes: 1.2e9, tooLarge: false })
+    expect(check({ inputBytes: 1.2e9 + 1 }).tooLarge).toBe(true)
+    expect(check({ inputBytes: 2e9, mobile: false })).toMatchObject({
+      limitBytes: 2e9,
+      tooLarge: false,
+    })
+  })
+
+  it('uses half the device memory only when that is lower', () => {
+    expect(check({ deviceMemoryGB: 2 }).limitBytes).toBe(1e9)
+    expect(check({ deviceMemoryGB: 8 }).limitBytes).toBe(1.2e9)
+    expect(check({ deviceMemoryGB: 0.5, mobile: false }).limitBytes).toBe(2.5e8)
+  })
+})
+
+describe('tooLargeMessage', () => {
+  it('names the size and suggests Fast on a phone', () => {
+    expect(tooLargeMessage(2.8e9, { mobile: true, fast: false })).toBe(
+      "This 2.8 GB clip may be too large for your phone's browser. Try 'Fast, keep quality', or convert on a computer.",
+    )
+  })
+
+  it('leaves out Fast when chosen and the phone when not on one', () => {
+    expect(tooLargeMessage(2.8e9, { mobile: false, fast: true })).toBe(
+      'This 2.8 GB clip may be too large for this browser. Convert on a computer.',
+    )
+  })
+})
+
+describe('expectedOutputBytes', () => {
+  const probe: ProbeResult = {
+    container: 'mpegts',
+    duration: 100,
+    video: { index: 0, codec: 'h264', width: 1920, height: 1080, fps: 25, interlaced: true },
+    audio: { index: 1, codec: 'ac3', sampleRate: 48000, channels: 2 },
+  }
+  const video = (changes: Partial<VideoSettings> = {}): VideoSettings => ({
+    ...DEFAULT_VIDEO_SETTINGS,
+    ...changes,
+  })
+  const audio = (format: AudioSettings['format']): AudioSettings => ({
+    kind: 'audio',
+    format,
+    audioBitrate: null,
+    trim: { start: null, end: null },
+  })
+
+  it('is about the input for a copy, scaled by the trim', () => {
+    expect(expectedOutputBytes(1e9, probe, video())).toBe(1e9)
+    expect(expectedOutputBytes(1e9, probe, video({ trim: { start: 25, end: 75 } }))).toBe(5e8)
+  })
+
+  it('shrinks for smaller pictures', () => {
+    expect(expectedOutputBytes(1e9, probe, video({ preset: '720p' }))).toBeLessThan(5e8)
+    expect(expectedOutputBytes(1e9, probe, video({ preset: 'smaller' }))).toBe(6e8)
+  })
+
+  it('works from the bitrate for sound', () => {
+    expect(expectedOutputBytes(1e9, probe, audio('mp3'))).toBe(2.4e6)
+    expect(expectedOutputBytes(1e9, probe, audio('wav'))).toBe(19.2e6)
+  })
+
+  it('never exceeds twice the input', () => {
+    expect(expectedOutputBytes(1000, probe, audio('wav'))).toBe(2000)
+    expect(expectedOutputBytes(1000, probe, video({ format: 'gif' }))).toBe(2000)
+  })
+})
