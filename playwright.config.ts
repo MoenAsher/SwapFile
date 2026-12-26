@@ -11,6 +11,7 @@ const { defaultBrowserType: _b, ...iphone } = devices['iPhone 14']
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/support/ffmpeg-core.ts',
   fullyParallel: true,
   workers: 4,
   forbidOnly: !!process.env.CI,

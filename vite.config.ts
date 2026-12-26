@@ -46,9 +46,9 @@ export default defineConfig({
   plugins: [react(), cloudflareHeaders()],
   worker: { format: 'es' },
   // jSquash finds its .wasm files relative to its own modules, so it can't be pre-bundled.
-  // The rest is listed so the dev server doesn't reload mid-test on discovering it.
+  // The same goes for ffmpeg's worker. The rest is listed so the dev server doesn't reload mid-test on discovering it.
   optimizeDeps: {
-    exclude: ['@jsquash/avif', '@jsquash/webp'],
+    exclude: ['@jsquash/avif', '@jsquash/webp', '@ffmpeg/ffmpeg'],
     include: ['comlink', 'heic-to/csp', 'piexifjs'],
   },
   server: { headers: devHeaders },

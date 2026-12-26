@@ -1,3 +1,4 @@
+import type { ProbeResult } from '../engines/ffmpeg/types'
 import type { FileKind } from '../lib/detect'
 
 export type PdfToolId =
@@ -23,6 +24,8 @@ export interface Job {
   format: string
   /** Per-file overrides ("Customise this file"). Batch settings apply when absent. */
   settings?: Record<string, unknown>
+  /** What is inside a video or audio file, once the engine has looked. */
+  probe?: ProbeResult
   status: JobStatus
   /** 0 to 100, or null while the engine can't say. */
   progress: number | null
