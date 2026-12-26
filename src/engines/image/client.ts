@@ -1,6 +1,6 @@
 import { transfer, wrap } from 'comlink'
 import { ConversionError, UNREADABLE } from '../../lib/errors'
-import { sniff } from '../../lib/detect'
+import { detectFile } from '../../lib/detect'
 import {
   NOT_CONVERTED,
   runConversion,
@@ -8,6 +8,7 @@ import {
   type ImageSource,
   type Reply,
 } from './convert'
+import { fitWithin } from './resize'
 import type { ImageWorkerApi } from './image.worker'
 import type { ImageEngine, ImageResult, ImageSettings } from './types'
 
@@ -16,8 +17,8 @@ export interface Runner {
   convert(source: ImageSource, settings: ImageSettings): Promise<Reply>
   /** Rejects if the runner dies; otherwise never settles. */
   crashed: Promise<never>
-  /** Stops it. Resolves once it has really stopped using the processor. */
-  terminate(): void | Promise<void>
+  /** Stops it, as far as it can be stopped. */
+  terminate(): void
 }
 
 export interface EngineDeps {
@@ -25,7 +26,8 @@ export interface EngineDeps {
   offscreen: boolean
   cores: number
   createWorker(): Runner
-  rasterise(svg: Blob): Promise<ImageBitmap>
+  /** Draws an SVG at the size it will be converted at. */
+  rasterise(svg: Blob, maxEdge: number | null): Promise<ImageBitmap>
 }
 
 function createWorker(): Runner {
@@ -67,22 +69,26 @@ const domSurface: CreateSurface = (width, height) => {
   }
 }
 
-/** The main thread can't be interrupted, so its slot stays taken until the work ends. */
+/**
+ * The main thread can't be interrupted. An abandoned job runs on unheard, but it never
+ * keeps the slot: a later job must be able to start.
+ */
 function mainThreadRunner(): Runner {
-  let running: Promise<unknown> = Promise.resolve()
   return {
-    convert(source, settings) {
-      const job = runConversion(source, settings, domSurface)
-      running = job
-      return job
-    },
+    convert: (source, settings) => runConversion(source, settings, domSurface),
     crashed: new Promise<never>(() => {}),
-    terminate: async () => void (await running),
+    terminate() {},
   }
 }
 
-/** An SVG with only a viewBox has no size of its own, so give it the viewBox's. */
-async function sizedSvg(svg: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+/** The longest side of an SVG that has no size of its own, unless a smaller one is asked for. */
+const SVG_MAX_EDGE = 4096
+
+/** Rewrites an SVG to draw at the size it will be converted at. */
+async function sizedSvg(
+  svg: Blob,
+  maxEdge: number | null,
+): Promise<{ blob: Blob; width: number; height: number }> {
   const doc = new DOMParser().parseFromString(await svg.text(), 'image/svg+xml')
   const root = doc.documentElement
   if (root.localName !== 'svg') throw new Error('Not an SVG document.')
@@ -100,20 +106,24 @@ async function sizedSvg(svg: Blob): Promise<{ blob: Blob; width: number; height:
   const ratio = boxWidth > 0 && boxHeight > 0 ? boxWidth / boxHeight : 0
   let width = length('width')
   let height = length('height')
+  const sizeless = !width && !height
   if (!width) width = height && ratio ? height * ratio : boxWidth || 300
   if (!height) height = ratio ? width / ratio : boxHeight || 150
-  root.setAttribute('width', String(width))
-  root.setAttribute('height', String(height))
+  // Without a viewBox, a smaller width and height would crop instead of scaling.
+  if (!ratio) root.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  const size = fitWithin(
+    Math.max(1, Math.round(width)),
+    Math.max(1, Math.round(height)),
+    maxEdge ?? (sizeless ? SVG_MAX_EDGE : null),
+  )
+  root.setAttribute('width', String(size.width))
+  root.setAttribute('height', String(size.height))
   const text = new XMLSerializer().serializeToString(doc)
-  return {
-    blob: new Blob([text], { type: 'image/svg+xml' }),
-    width: Math.max(1, Math.round(width)),
-    height: Math.max(1, Math.round(height)),
-  }
+  return { blob: new Blob([text], { type: 'image/svg+xml' }), ...size }
 }
 
-async function rasterise(svg: Blob): Promise<ImageBitmap> {
-  const { blob, width, height } = await sizedSvg(svg)
+async function rasterise(svg: Blob, maxEdge: number | null): Promise<ImageBitmap> {
+  const { blob, width, height } = await sizedSvg(svg, maxEdge)
   const url = URL.createObjectURL(blob)
   try {
     const image = new Image()
@@ -134,10 +144,11 @@ async function rasterise(svg: Blob): Promise<ImageBitmap> {
 const aborted = () => new DOMException('The conversion was cancelled.', 'AbortError')
 
 export function createImageEngine(overrides: Partial<EngineDeps> = {}): ImageEngine {
+  const offscreen = overrides.offscreen ?? typeof OffscreenCanvas !== 'undefined'
   const deps: EngineDeps = {
-    offscreen: typeof OffscreenCanvas !== 'undefined',
+    offscreen,
     cores: navigator.hardwareConcurrency || 1,
-    createWorker,
+    createWorker: offscreen ? createWorker : mainThreadRunner,
     rasterise,
     ...overrides,
   }
@@ -147,15 +158,12 @@ export function createImageEngine(overrides: Partial<EngineDeps> = {}): ImageEng
   const disposal = new AbortController()
   let free = concurrency
 
-  async function source(file: File): Promise<ImageSource> {
-    let format: string | null = null
+  async function source(file: File, maxEdge: number | null): Promise<ImageSource> {
+    // The same judgement that accepted the file, so a late `<svg` tag still counts.
+    if ((await detectFile(file)).format !== 'svg') return file
     try {
-      format = sniff(new Uint8Array(await file.slice(0, 1024).arrayBuffer()))
-      if (format !== 'svg') return file
-      return await deps.rasterise(file)
+      return await deps.rasterise(file, maxEdge)
     } catch (error) {
-      // Leave an unreadable file to the decoder, which words the message.
-      if (format !== 'svg') return file
       throw new ConversionError(UNREADABLE, String(error))
     }
   }
@@ -176,9 +184,9 @@ export function createImageEngine(overrides: Partial<EngineDeps> = {}): ImageEng
     let runner: Runner | undefined
     let healthy = false
     try {
-      const input = await Promise.race([source(file), cancelled])
+      const input = await Promise.race([source(file, settings.maxEdge), cancelled])
       if (isCancelled()) throw aborted()
-      runner = idle.pop() ?? (deps.offscreen ? deps.createWorker() : mainThreadRunner())
+      runner = idle.pop() ?? deps.createWorker()
       const reply = await Promise.race([runner.convert(input, settings), runner.crashed, cancelled])
       if (!reply.ok) throw new ConversionError(reply.message, reply.log)
       healthy = true
@@ -188,12 +196,9 @@ export function createImageEngine(overrides: Partial<EngineDeps> = {}): ImageEng
       throw new ConversionError(NOT_CONVERTED, String(error))
     } finally {
       // A failed decoder can be left broken, so only a runner that succeeded is reused.
-      if (runner && healthy && !disposal.signal.aborted) idle.push(runner)
-      if (runner && !healthy) void Promise.resolve(runner.terminate()).finally(release)
-      else {
-        if (disposal.signal.aborted) void runner?.terminate()
-        release()
-      }
+      if (healthy && runner && !disposal.signal.aborted) idle.push(runner)
+      else runner?.terminate()
+      release()
     }
   }
 
@@ -237,7 +242,7 @@ export function createImageEngine(overrides: Partial<EngineDeps> = {}): ImageEng
 
     dispose() {
       disposal.abort()
-      idle.splice(0).forEach((runner) => void runner.terminate())
+      idle.splice(0).forEach((runner) => runner.terminate())
     },
   }
 }

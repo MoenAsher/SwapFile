@@ -125,6 +125,23 @@ describe('image engine client', () => {
     expect(error).toMatchObject({ message: UNREADABLE, log: 'bad header' })
   })
 
+  it('rasterises an SVG whose tag comes after the first 1024 bytes', async () => {
+    const worker = fakeWorker()
+    const bitmap = { close() {} } as ImageBitmap
+    const rasterise = vi.fn(async () => bitmap)
+    const engine = createImageEngine({
+      offscreen: true,
+      createWorker: () => worker.runner,
+      rasterise,
+    })
+    const text = `<!--${'x'.repeat(1200)}--><svg xmlns="http://www.w3.org/2000/svg"/>`
+    const job = engine.convert(new File([text], 'logo.svg'), DEFAULT_IMAGE_SETTINGS)
+    await vi.waitFor(() => expect(worker.runner.convert).toHaveBeenCalled())
+    expect(rasterise).toHaveBeenCalledWith(expect.any(File), null)
+    worker.reply(done)
+    await job
+  })
+
   it('rejects running, waiting and later jobs once disposed', async () => {
     const { engine, workers, convert, started } = setup(1)
     const running = convert()
