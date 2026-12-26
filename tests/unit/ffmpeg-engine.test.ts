@@ -359,6 +359,7 @@ describe('running', () => {
       'running out inside ffmpeg',
       async (core) => (core.log('x264 [error]: malloc of size 9 failed'), 1),
     ],
+    ['running out in a filter', async (core) => (core.log('Error: Out of memory'), 1)],
   ])('calls %s out of memory and starts again', async (_name, exec) => {
     const { engine, world } = setup()
     world.exec = exec

@@ -14,7 +14,7 @@ const LOG_LINES = 40
 /** ffmpeg logs as it goes, so this long without a word means it is stuck. */
 const SILENCE_LIMIT = { ffprobe: 60_000, exec: 180_000 }
 const MEMORY_LOG =
-  /Cannot allocate memory|malloc of size \d+ failed|Cannot enlarge memory|memory access out of bounds|Aborted\(OOM/
+  /Out of memory|Cannot allocate memory|malloc of size \d+ failed|Cannot enlarge memory|memory access out of bounds|Aborted\(OOM/
 const CRASH =
   /RuntimeError|memory|\bOOM\b|allocation failed|RangeError|Aborted\(|crashed|worker failed|stopped responding/i
 
