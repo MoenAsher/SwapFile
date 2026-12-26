@@ -7,7 +7,7 @@
   overflow: auto;
   border: 0;
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--window);
   color: var(--ink);
 }
 
@@ -16,7 +16,7 @@
 }
 
 .sheet::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgb(0 0 0 / 60%);
 }
 
 .body {

@@ -1,0 +1,44 @@
+.track {
+  padding: 2px;
+  border: 1px solid;
+  border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  background: var(--bevel-lo);
+}
+
+.inner {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+}
+
+.inner svg {
+  display: block;
+}
+
+.block {
+  fill: var(--progress);
+}
+
+.slider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  animation: slide 1.6s linear infinite;
+}
+
+.slider span {
+  width: 8px;
+  background: var(--progress);
+}
+
+@keyframes slide {
+  from {
+    left: -28px;
+  }
+  to {
+    left: 100%;
+  }
+}

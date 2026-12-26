@@ -1,3 +1,5 @@
+@import './chrome.css';
+
 @font-face {
   font-family: 'Archivo';
   src: url('/fonts/archivo-latin.woff2') format('woff2');
@@ -45,7 +47,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--desk);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--step-0);
@@ -100,55 +102,69 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
+/* The dotted inner line on buttons. */
+.button:focus-visible::after,
+.iconButton:focus-visible::after,
+.textButton:focus-visible::after,
+.start-button:focus-visible::after,
+.title-bar button:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px dotted currentColor;
+  pointer-events: none;
+}
+
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--tap);
   padding: 0 var(--space-4);
-  border: 1px solid var(--ink);
+  border: 2px solid;
+  border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi);
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--window-2);
   color: var(--ink);
   font-weight: 500;
   cursor: pointer;
   transition:
     background-color 150ms,
-    border-color 150ms,
     color 150ms;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--line);
+}
+
+.button:active:not(:disabled) {
+  border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
 }
 
 .button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--start-b);
+  color: var(--title-ink);
 }
 
 .button.primary:hover:not(:disabled) {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--start-a);
 }
 
 .button:disabled,
 .button.primary:disabled {
-  border-color: var(--line);
-  background: transparent;
+  background: var(--window);
   color: var(--ink-2);
   cursor: not-allowed;
 }
 
 .iconButton {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: var(--tap);
@@ -167,6 +183,7 @@ select {
 }
 
 .textButton {
+  position: relative;
   min-height: var(--tap);
   padding: 0 var(--space-2);
   border: 0;

@@ -1,0 +1,42 @@
+/* Looks small, but the whole 48px square is the button. */
+.control {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--title-ink);
+  cursor: pointer;
+}
+
+.control:focus-visible {
+  outline-offset: -2px;
+}
+
+.glyph {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 1px solid var(--title-ink);
+  border-radius: var(--radius);
+  background: var(--select);
+}
+
+.close {
+  background: var(--close);
+}
+
+.body {
+  padding: var(--space-4) var(--space-3);
+}
+
+@media (min-width: 48rem) {
+  .body {
+    padding: var(--space-5);
+  }
+}

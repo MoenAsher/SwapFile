@@ -3,27 +3,34 @@
   gap: var(--space-5);
 }
 
+/* Sunken panel: the bevel turned inside out. */
 .list {
   display: grid;
-  border-top: 1px solid var(--line);
+  border: 2px solid;
+  border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  background: var(--desk);
 }
 
 .list a {
   display: grid;
   align-content: center;
+  height: 100%;
   min-height: 4.5rem;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-3);
   text-decoration: none;
-  transition: border-color 150ms;
+  transition: background-color 150ms;
 }
 
 .list a:hover {
-  border-color: var(--ink);
+  background: var(--window-2);
+}
+
+.list a:focus-visible {
+  outline-offset: -2px;
 }
 
 .label {
-  font-weight: 500;
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -35,6 +42,5 @@
 @media (min-width: 48rem) {
   .list {
     grid-template-columns: 1fr 1fr;
-    column-gap: var(--space-6);
   }
 }

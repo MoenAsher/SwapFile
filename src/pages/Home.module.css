@@ -9,50 +9,58 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
 .tile {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  column-gap: var(--space-4);
   height: 100%;
-  min-height: 11rem;
+  min-height: 5rem;
   padding: var(--space-3);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--window);
   text-decoration: none;
-  transition: border-color 150ms;
 }
 
-.tile:hover,
-.tile:focus-visible {
-  border-color: var(--ink);
+.tile:hover {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
 }
 
-.formats {
-  margin-bottom: auto;
-  padding-bottom: var(--space-4);
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
+.tile:hover .label,
+.tile:focus-visible .label {
+  text-decoration: underline;
+}
+
+.glyph {
+  grid-row: 1 / span 2;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.accent {
+  stroke: var(--progress);
 }
 
 .label {
   font-family: var(--font-head);
   font-size: var(--step-2);
   font-stretch: 88%;
-  font-weight: 680;
+  font-weight: 700;
   line-height: 1.2;
+  text-underline-offset: 0.2em;
 }
 
-.description {
+.formats {
   color: var(--ink-2);
-  /* Room for three lines, so labels line up across a row. */
-  min-height: 4.2em;
-  font-size: var(--step--1);
-  line-height: 1.4;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
 }
 
 .message:empty {
@@ -61,15 +69,11 @@
 
 @media (min-width: 48rem) {
   .tiles {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tile {
-    min-height: 14rem;
+    min-height: 6.5rem;
     padding: var(--space-4);
-  }
-
-  .description {
-    min-height: 2.8em;
   }
 }

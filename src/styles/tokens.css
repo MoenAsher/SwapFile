@@ -1,18 +1,37 @@
+/* Dark only. Values from docs/design-xp-addendum.md. */
 :root {
-  color-scheme: light dark;
-  --paper: #f6f4ef;
-  --surface: #ffffff;
-  --ink: #1c1b19;
-  --ink-2: #5a574f;
-  --line: #ddd8cc;
-  --accent: #c2410c;
-  --accent-ink: #ffffff;
-  --ok: #2f6b3a;
-  --warn: #8a5a00;
-  --err: #a12a1f;
-  --band: #23211d;
-  --band-ink: #eeeae1;
-  --radius: 4px;
+  color-scheme: dark;
+
+  /* desktop + content */
+  --desk: #0b0e14;
+  --window: #151922;
+  --window-2: #1c2130;
+  --ink: #e9ecf2;
+  --ink-2: #a3abbd;
+  --line: #2c3345;
+  --bevel-hi: #3a4258;
+  --bevel-lo: #07090d;
+
+  /* chrome */
+  --title-a: #1b2b4f;
+  --title-b: #0d1528;
+  --title-hi: #3b5284;
+  --title-ink: #ffffff;
+  --select: #316ac5;
+  /* The addendum's greens were too light for white text. */
+  --start-a: #327f32;
+  --start-b: #246724;
+  --progress: #3fae3f;
+  --close: #c8402b;
+
+  --ok: #6ccb6c;
+  --warn: #e2b44c;
+  --err: #f07a6a;
+  --radius-window: 8px 8px 0 0;
+  --radius: 3px;
+
+  /* Focus ring. Blue chrome and selected items switch it to white. */
+  --ring: var(--select);
 
   --font-head: 'Archivo', 'Arial Narrow', Arial, sans-serif;
   --font-body: 'Public Sans', Arial, sans-serif;
@@ -33,20 +52,4 @@
   --space-6: clamp(2rem, 1.6rem + 2vw, 3.5rem);
   --gutter: clamp(1rem, 0.6rem + 2vw, 2rem);
   --tap: 3rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #151412;
-    --surface: #1e1d1a;
-    --ink: #eeeae1;
-    --ink-2: #a8a397;
-    --line: #34322d;
-    --accent: #f07a3e;
-    --accent-ink: #151412;
-    --ok: #86bf90;
-    --warn: #d9a94e;
-    --err: #ee8d80;
-    --band: #0e0d0c;
-  }
 }

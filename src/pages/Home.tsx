@@ -6,6 +6,7 @@ import { MAIN_TOOLS, TOOL_FOR_KIND, TOOLS } from '../features/tools'
 import { detectFile, type Detected } from '../lib/detect'
 import { rejectedMessage } from '../lib/messages'
 import { useQueue } from '../queue/store'
+import { CategoryGlyph } from './CategoryGlyph'
 import styles from './Home.module.css'
 
 type MainTool = (typeof MAIN_TOOLS)[number]
@@ -55,15 +56,15 @@ export function Home() {
   return (
     <div className={styles.page}>
       <h1 ref={heading} tabIndex={-1} className={styles.heading}>
-        What are you converting?
+        Pick a category
       </h1>
       <ul className={styles.tiles}>
         {MAIN_TOOLS.map((id) => (
           <li key={id}>
             <Link to={TOOLS[id].path} className={styles.tile}>
-              <span className={styles.formats}>{TILE_FORMATS[id]}</span>
+              <CategoryGlyph tool={id} />
               <span className={styles.label}>{TOOLS[id].label}</span>
-              <span className={styles.description}>{TOOLS[id].description}</span>
+              <span className={styles.formats}>{TILE_FORMATS[id]}</span>
             </Link>
           </li>
         ))}

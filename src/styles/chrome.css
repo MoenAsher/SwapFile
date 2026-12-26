@@ -1,0 +1,81 @@
+/*
+ * Window chrome. These are global class names on purpose: check-design.mjs allows gradients
+ * only on .title-bar, .taskbar and .start-button, and the hard shadow only on .window.
+ */
+.window {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-window);
+  background: var(--window);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+.title-bar {
+  --ring: var(--title-ink);
+
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding-left: var(--space-3);
+  border-top: 1px solid var(--title-hi);
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(var(--title-a), var(--title-b));
+  color: var(--title-ink);
+}
+
+.title-bar h1,
+.title-bar h2 {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  font-size: var(--step-1);
+  font-stretch: 100%;
+  font-weight: 700;
+}
+
+.taskbar {
+  --ring: var(--title-ink);
+
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 3.5rem;
+  border-top: 1px solid var(--title-hi);
+  background: linear-gradient(var(--title-a), var(--title-b));
+  color: var(--ink);
+}
+
+.start-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--start-b);
+  border-radius: 3px 12px 12px 3px;
+  background: linear-gradient(var(--start-a), var(--start-b));
+  color: var(--title-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.start-button:hover:not(:disabled) {
+  border-color: var(--title-ink);
+}
+
+.start-button:active:not(:disabled) {
+  background: var(--start-b);
+}
+
+.start-button:disabled {
+  border-color: var(--bevel-hi);
+  background: var(--window-2);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}

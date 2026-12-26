@@ -14,7 +14,7 @@
 }
 
 .over {
-  border-color: var(--accent);
+  border-color: var(--select);
   border-style: solid;
 }
 

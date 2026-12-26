@@ -141,3 +141,51 @@ test('the output format is kept, from the sheet on phones or the panel on deskto
   }
   await expect(page.getByRole('radio', { name: 'MOV' })).toBeChecked()
 })
+
+test('tool pages sit in a window whose Close button goes Home', async ({ page }) => {
+  for (const [route, title] of [
+    ['/video', 'Video converter'],
+    ['/pictures', 'Picture converter'],
+    ['/audio', 'Audio converter'],
+    ['/pdf', 'PDF tools'],
+    ['/pdf/merge', 'Merge PDFs'],
+  ] as const) {
+    await page.goto(route)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await page.getByRole('button', { name: 'Close' }).click()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Pick a category' })).toBeFocused()
+  }
+})
+
+test('Minimise collapses the settings panel on desktop only', async ({ page }, info) => {
+  await page.goto('/video')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const minimise = page.getByRole('button', { name: 'Minimise settings panel' })
+  if (info.project.name !== 'desktop') return expect(minimise).toHaveCount(0)
+  await minimise.click()
+  await expect(page.getByRole('radio', { name: 'MOV' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Restore settings panel' }).click()
+  await expect(page.getByRole('radio', { name: 'MOV' })).toBeVisible()
+})
+
+test('the progress blocks do not move under reduced motion', async ({ page }) => {
+  // No engine yet, so put a job into "preparing" through the dev server's copy of the store.
+  const source = `http://localhost:${Number(process.env.E2E_PORT ?? 4173) + 2}`
+  await page.goto(`${source}/video`)
+  await choose(page, file('a.mts'))
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await page.evaluate(async () => {
+    const path = '/src/queue/store.ts'
+    const { useQueue } = await import(/* @vite-ignore */ path)
+    const { jobs, updateJob } = useQueue.getState()
+    updateJob(jobs[0].id, { status: 'preparing' })
+  })
+  const bar = page.getByRole('progressbar', { name: 'Converting a.mts' })
+  await expect(bar).toBeVisible()
+  const animations = () => bar.evaluate((el) => el.getAnimations({ subtree: true }).length)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(animations).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(animations).toBe(0)
+})

@@ -11,7 +11,7 @@
   z-index: 2;
   padding: var(--space-3) var(--space-4);
   background: var(--ink);
-  color: var(--paper);
+  color: var(--desk);
 }
 
 .skip:not(:focus) {
@@ -25,6 +25,7 @@
   padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0
     max(var(--gutter), env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
+  background: var(--window);
 }
 
 .name,
@@ -60,7 +61,7 @@
 }
 
 .nav a[aria-current='page'] {
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--select);
 }
 
 .nav .toolLink {
@@ -72,7 +73,7 @@
   width: 100%;
   max-width: 72rem;
   margin: 0 auto;
-  padding: var(--space-6) max(var(--gutter), env(safe-area-inset-right)) var(--space-6)
+  padding: var(--space-5) max(var(--gutter), env(safe-area-inset-right)) var(--space-6)
     max(var(--gutter), env(safe-area-inset-left));
 }
 
@@ -91,8 +92,9 @@
   justify-content: space-between;
   gap: 0 var(--space-5);
   padding: var(--space-4) var(--gutter) max(var(--space-4), env(safe-area-inset-bottom));
-  background: var(--band);
-  color: var(--band-ink);
+  border-top: 1px solid var(--line);
+  background: var(--window);
+  color: var(--ink);
 }
 
 .footer a {
