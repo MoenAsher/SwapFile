@@ -29,6 +29,13 @@ delete devHeaders['Content-Security-Policy']
 
 export default defineConfig({
   plugins: [react()],
+  worker: { format: 'es' },
+  // jSquash finds its .wasm files relative to its own modules, so it can't be pre-bundled.
+  // The rest is listed so the dev server doesn't reload mid-test on discovering it.
+  optimizeDeps: {
+    exclude: ['@jsquash/avif', '@jsquash/webp'],
+    include: ['comlink', 'heic-to/csp', 'piexifjs'],
+  },
   server: { headers: devHeaders },
   preview: { headers },
   test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },

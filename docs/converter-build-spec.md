@@ -240,6 +240,8 @@ tests/
 
 ## 9. Design direction (no AI look)
 
+> **Read [`design-xp-addendum.md`](design-xp-addendum.md) first.** It replaces the **Feel**, **Colour tokens**, **Components** and **Avoid** parts of this section, and wins wherever the two disagree. The app is dark-only. The hard rules, type, motion and copy rules below still apply.
+
 **Feel:** a well-made tool from a small independent workshop. Calm, plain, precise. Think of a good label printer or a train timetable, not a SaaS landing page.
 
 ### Hard rules

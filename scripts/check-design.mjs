@@ -1,39 +1,81 @@
-// Fails when the build ships something §9 of the spec bans.
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+// Fails when the build ships something that §9 of the spec or the design addendum bans.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
 const files = (dir, pattern) =>
   readdirSync(dir, { recursive: true })
     .map((f) => join(dir, f))
     .filter((f) => pattern.test(f))
+const problems = []
+
+if (!existsSync('dist') || !files('dist', /\.css$/).length)
+  throw new Error('No CSS in dist. Run the build first.')
+
+function ban(paths, pattern, label, read = (p) => readFileSync(p, 'utf8')) {
+  for (const path of paths) {
+    const hit = read(path).match(pattern)
+    if (hit) problems.push(`${path}: ${label} "${hit[0].slice(0, 80)}"`)
+  }
+}
 
 const css = files('dist', /\.(css|html)$/)
-if (!css.some((f) => f.endsWith('.css'))) throw new Error('No CSS in dist. Run the build first.')
+ban(
+  css,
+  /\b(Inter|Poppins|Figtree|DM Sans|Plus Jakarta Sans|Manrope|Outfit|Space Grotesk)\b/i,
+  'banned font',
+)
+ban(css, /text-shadow|drop-shadow/i, 'shadow')
+ban(css, /backdrop-filter|blur\(/i, 'blur')
+ban(css, /fonts\.(googleapis|gstatic)/i, 'Google Fonts')
 
-const rules = [
-  [
-    css,
-    /\b(Inter|Poppins|Figtree|DM Sans|Plus Jakarta Sans|Manrope|Outfit|Space Grotesk)\b/i,
-    'banned font',
-  ],
-  [css, /gradient\(/i, 'gradient'],
-  [css, /(box|text)-shadow|drop-shadow/i, 'shadow'],
-  [css, /backdrop-filter|blur\(/i, 'blur'],
-  [css, /fonts\.(googleapis|gstatic)/i, 'Google Fonts'],
-  [
-    files('src', /\.tsx?$/),
-    /\b(seamless|elevate|journey|tailored|unlock|empower|effortless)|—|\p{Extended_Pictographic}/iu,
-    'banned copy',
-  ],
-]
-
-let failed = false
-for (const [paths, pattern, label] of rules)
-  for (const path of paths) {
-    const hit = readFileSync(path, 'utf8').match(pattern)
-    if (!hit) continue
-    failed = true
-    console.error(`${path}: ${label} "${hit[0]}"`)
+// Gradients belong only to the title bar, taskbar and start button. Those three are global
+// class names, so their selectors survive the build. A box-shadow may only be the one small
+// hard shadow, and only on a window.
+const CHROME = /^\.(title-bar|taskbar|start-button)(?![\w-])/
+const WINDOW = /^\.window(?![\w-])/
+const HARD_SHADOW =
+  /^2px 2px( 0(px)?){0,2} (#00000080|rgba?\(0 ?[, ] ?0 ?[, ] ?0 ?[,/] ?(0?\.5|50%)\))$/
+for (const path of css) {
+  // Innermost rules only. A gradient in a token would dodge the selector test, so it fails too.
+  for (const [, selector, body] of readFileSync(path, 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const every = (pattern) => selector.split(',').every((s) => pattern.test(s.trim()))
+    if (/gradient\(/i.test(body) && !every(CHROME))
+      problems.push(`${path}: gradient outside the chrome styles, in "${selector.trim()}"`)
+    for (const [, value] of body.matchAll(/box-shadow:([^;]+)/g))
+      if (value.trim() !== 'none' && !(every(WINDOW) && HARD_SHADOW.test(value.trim())))
+        problems.push(`${path}: box-shadow "${value.trim()}" in "${selector.trim()}"`)
   }
-if (failed) process.exit(1)
+}
+ban(files('src', /\.tsx?$/), /gradient\(|boxShadow/, 'inline gradient or shadow')
+
+// Trademarks. Library code may mention an operating system; what we write may not.
+const stripComments = (p) =>
+  readFileSync(p, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+const TRADEMARK = /\b(Windows|XP)\b/
+const LIBRARY_CHUNK = /^(heic|avif|webp)/
+ban([...files('src', /\.(tsx?|css)$/), 'index.html'], TRADEMARK, 'trademark', stripComments)
+ban(files('dist', /\.(html|css|webmanifest|svg|txt)$/), TRADEMARK, 'trademark')
+ban(
+  files('dist', /\.js$/).filter((f) => !LIBRARY_CHUNK.test(basename(f))),
+  /["'`][^"'`;(){}=,]*\b(Windows|XP)\b[^"'`;(){}=,]*["'`]/,
+  'trademark',
+)
+
+// Only our own open-licence fonts may ship, which also rules out every Microsoft font file.
+const OUR_FONTS = /^(archivo|public-sans|ibm-plex-mono)-latin(-ext)?\.woff2$/
+for (const path of files('dist', /\.(woff2?|ttf|otf|ttc|eot)$/i))
+  if (!OUR_FONTS.test(basename(path))) problems.push(`${path}: font file not on the allowed list`)
+
+ban(
+  files('src', /\.tsx?$/),
+  /\b(seamless|elevate|journey|tailored|unlock|empower|effortless)|—|\p{Extended_Pictographic}/iu,
+  'banned copy',
+)
+
+if (problems.length) {
+  console.error(problems.join('\n'))
+  process.exit(1)
+}
 console.log('Design check passed.')

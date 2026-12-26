@@ -1,6 +1,7 @@
 dist
 package-lock.json
-converter-build-spec.md
+docs
+.claude
 tests/fixtures
 public
 playwright-report

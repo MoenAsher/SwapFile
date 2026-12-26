@@ -1,7 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const ISOLATED = 'http://localhost:4173'
-const PLAIN = 'http://localhost:4174'
+// Worktrees set E2E_PORT so that parallel runs don't share servers.
+const PORT = Number(process.env.E2E_PORT ?? 4173)
+const ISOLATED = `http://localhost:${PORT}`
+const PLAIN = `http://localhost:${PORT + 1}`
+/** Dev server: engine tests import source modules straight into a page. */
+const SOURCE = `http://localhost:${PORT + 2}`
 const { defaultBrowserType: _a, ...pixel } = devices['Pixel 7']
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 14']
 
@@ -46,13 +50,24 @@ export default defineConfig({
         baseURL: PLAIN,
       },
     },
+    {
+      name: 'engine-chromium',
+      testDir: 'tests/engine',
+      use: { browserName: 'chromium', baseURL: SOURCE },
+    },
+    {
+      name: 'engine-webkit',
+      testDir: 'tests/engine',
+      use: { browserName: 'webkit', baseURL: SOURCE },
+    },
   ],
   webServer: [
-    { command: 'npx vite preview --port 4173 --strictPort --bypass-lock', url: ISOLATED },
+    { command: `npx vite preview --port ${PORT} --strictPort --bypass-lock`, url: ISOLATED },
     {
-      command: 'npx vite preview --port 4174 --strictPort --bypass-lock',
+      command: `npx vite preview --port ${PORT + 1} --strictPort --bypass-lock`,
       url: PLAIN,
       env: { NO_ISOLATION: '1' },
     },
+    { command: `npx vite --port ${PORT + 2} --strictPort --bypass-lock`, url: SOURCE },
   ],
 })
