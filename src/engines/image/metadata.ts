@@ -1,4 +1,5 @@
 import type { Ifd } from 'piexifjs'
+import { loading } from './encode'
 
 /** The only tags that are ever copied: when the picture was taken, and with what. */
 const IMAGE_TAGS = ['Make', 'Model', 'DateTime']
@@ -61,7 +62,7 @@ function pick(from: Ifd | undefined, ids: (number | undefined)[]): Ifd {
 export async function keptExif(source: Uint8Array): Promise<Uint8Array<ArrayBuffer> | null> {
   const at = findExif(source)
   if (at < 0) return null
-  const { default: piexif } = await import('piexifjs')
+  const { default: piexif } = await loading(() => import('piexifjs'))
   try {
     const found = piexif.load(binaryString(source.subarray(at, at + MAX_BLOCK)))
     const image = pick(

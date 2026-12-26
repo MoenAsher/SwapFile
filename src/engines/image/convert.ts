@@ -1,6 +1,6 @@
 import { ConversionError, UNREADABLE } from '../../lib/errors'
 import { sniff } from '../../lib/detect'
-import { encode, type Surface } from './encode'
+import { encode, loading, type Surface } from './encode'
 import { countPictures, loadHeicDecoder } from './heic'
 import { cleanJpeg, keptExif } from './metadata'
 import { fitWithin } from './resize'
@@ -32,9 +32,7 @@ async function decode(source: ImageSource): Promise<Decoded> {
       return { bitmap, format }
     }
     // Loaded outside the decode, so a failed download isn't blamed on the file.
-    const decodeHeic = await loadHeicDecoder().catch((error: unknown) => {
-      throw new ConversionError(NOT_CONVERTED, String(error))
-    })
+    const decodeHeic = await loading(loadHeicDecoder)
     const bitmap = await decodeHeic(source)
     const several = countPictures(new Uint8Array(await source.arrayBuffer())) > 1
     return { bitmap, format, note: several ? MAIN_PICTURE_ONLY : undefined }

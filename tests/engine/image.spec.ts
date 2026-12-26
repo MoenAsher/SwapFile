@@ -87,6 +87,45 @@ async function output(page: Page, name: string, options: Options = {}): Promise<
   return result as Output
 }
 
+/** Keeps one engine in the page, with a single slot so a stuck job would block the next. */
+async function startEngine(page: Page, fallback: boolean) {
+  await page.evaluate(
+    async ({ data, fallback }) => {
+      if (fallback) Reflect.deleteProperty(window, 'OffscreenCanvas')
+      Object.defineProperty(navigator, 'hardwareConcurrency', { value: 1 })
+      const path = '/src/engines/image/client.ts'
+      const types = '/src/engines/image/types.ts'
+      const { createImageEngine } = await import(/* @vite-ignore */ path)
+      const { DEFAULT_IMAGE_SETTINGS } = await import(/* @vite-ignore */ types)
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+      const engine = createImageEngine()
+      const run = (format: string, abortAfter?: number) => {
+        const controller = new AbortController()
+        if (abortAfter) setTimeout(() => controller.abort(), abortAfter)
+        const file = new File([bytes], 'photo.jpg')
+        const settings = { ...DEFAULT_IMAGE_SETTINGS, format }
+        return engine.convert(file, settings, controller.signal).then(
+          (r: { blob: Blob }) => r.blob.type,
+          (e: Error) => (e.name === 'AbortError' ? e.name : e.message),
+        )
+      }
+      Object.assign(window, { run })
+    },
+    { data: fixture('photo.jpg'), fallback },
+  )
+}
+
+function job(page: Page, format: string, abortAfter?: number): Promise<string> {
+  return page.evaluate(
+    ({ format, abortAfter }) =>
+      (window as unknown as { run(f: string, a?: number): Promise<string> }).run(
+        format,
+        abortAfter,
+      ),
+    { format, abortAfter },
+  )
+}
+
 const RED = [255, 0, 0]
 const GREEN = [0, 255, 0]
 const BLUE = [0, 0, 255]
@@ -114,7 +153,7 @@ const FORMATS = ['jpg', 'png', 'webp', 'avif'] as const
 test.beforeEach(async ({ page }) => {
   // Routing turns the HTTP cache off. Vite's dev server answers revalidations without the
   // COEP header, and WebKit then refuses to start the same worker a second time.
-  await page.route('**/*', (route) => route.continue())
+  await page.route('**/*', (route) => route.fallback())
   await page.goto('/')
 })
 
@@ -226,3 +265,69 @@ test('writes AVIF without cross-origin isolation', async ({ page }) => {
     expect(SIGNATURES.avif(result.head)).toBe(true)
   }
 })
+
+for (const [maxEdge, width, height] of [
+  [1080, 1080, 810],
+  [null, 4096, 3072],
+] as const) {
+  test(`draws a huge viewBox-only SVG at ${width}x${height}`, async ({ page }) => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40000 30000">' +
+      '<path fill="#f00" d="M0 0h20000v15000H0z"/><path fill="#0f0" d="M20000 0h20000v15000H20000z"/>' +
+      '<path fill="#00f" d="M0 15000h20000v15000H0z"/><path fill="#fff" d="M20000 15000h20000v15000H20000z"/></svg>'
+    const data = Buffer.from(svg).toString('base64')
+    const result = (await convert(page, 'a.svg', data, { settings: { maxEdge } })) as Output
+    expect([result.width, result.height]).toEqual([width, height])
+    expectUpright(result)
+  })
+}
+
+test('scales an SVG with no viewBox instead of cropping it', async ({ page }) => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80">' +
+    '<path fill="#f00" d="M0 0h30v40H0z"/><path fill="#0f0" d="M30 0h30v40H30z"/>' +
+    '<path fill="#00f" d="M0 40h30v40H0z"/><path fill="#fff" d="M30 40h30v40H30z"/></svg>'
+  const data = Buffer.from(svg).toString('base64')
+  const result = (await convert(page, 'a.svg', data, { settings: { maxEdge: 40 } })) as Output
+  expect([result.width, result.height]).toEqual([30, 40])
+  expectUpright(result)
+})
+
+test('rasterises an SVG behind a long comment', async ({ page }) => {
+  const svg = `<?xml version="1.0"?><!--${'x'.repeat(1200)}-->
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"/>`
+  const data = Buffer.from(svg).toString('base64')
+  const result = (await convert(page, 'a.svg', data)) as Output
+  expect([result.width, result.height]).toEqual([60, 80])
+})
+
+for (const fallback of [false, true]) {
+  const where = fallback ? 'on the main thread' : 'in a worker'
+  for (const part of ['avif_enc.wasm', 'avif_enc.js']) {
+    test(`retries ${part} after it fails to load ${where}`, async ({ page, context }) => {
+      let blocked = true
+      await context.route(
+        (url) => url.pathname.endsWith(`/${part}`),
+        (route) => (blocked ? route.fulfill({ status: 404, body: 'gone' }) : route.continue()),
+      )
+      await startEngine(page, fallback)
+      expect(await job(page, 'avif')).toBe(
+        "The picture converter didn't load. Check your connection and try again.",
+      )
+      expect(await job(page, 'jpg')).toBe('image/jpeg')
+      blocked = false
+      expect(await job(page, 'avif')).toBe('image/avif')
+    })
+  }
+
+  test(`a cancelled job gives up its slot ${where}`, async ({ page, context }) => {
+    // The request is never answered, so the first job can never finish.
+    await context.route(
+      (url) => url.pathname.endsWith('/avif_enc.wasm'),
+      () => {},
+    )
+    await startEngine(page, fallback)
+    expect(await job(page, 'avif', 1000)).toBe('AbortError')
+    expect(await job(page, 'jpg')).toBe('image/jpeg')
+  })
+}
