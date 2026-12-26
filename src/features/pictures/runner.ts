@@ -1,9 +1,8 @@
+import { NOT_LOADED } from '../../engines/image/encode'
 import type { ImageSettings } from '../../engines/image/types'
 import { ConversionError } from '../../lib/errors'
 import type { Runner } from '../../queue/contracts'
 import { loadEngine } from './engine'
-
-export const NOT_LOADED = "The converter couldn't be loaded. Check your connection and try again."
 
 /** Rejects as soon as `signal` aborts, whatever the work is still doing. */
 function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {

@@ -32,7 +32,7 @@ async function downloadFrom(page: Page, name: string) {
 /** The names and contents of a zip whose entries are stored uncompressed. */
 function unzip(zip: Buffer): { name: string; data: Buffer }[] {
   const entries = []
-  const end = zip.lastIndexOf('PK\x05\x06', undefined, 'latin1')
+  const end = zip.lastIndexOf('PK\x05\x06', zip.length - 1, 'latin1')
   let at = zip.readUInt32LE(end + 16)
   for (let i = 0; i < zip.readUInt16LE(end + 10); i++) {
     const size = zip.readUInt32LE(at + 20)

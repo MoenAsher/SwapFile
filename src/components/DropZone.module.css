@@ -18,7 +18,7 @@
   border-style: solid;
 }
 
-.all {
+.zone .all {
   margin-top: calc(-1 * var(--space-3));
   padding-left: 0;
 }
