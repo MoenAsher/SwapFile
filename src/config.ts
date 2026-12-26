@@ -18,6 +18,7 @@ interface Core {
 /**
  * Pinned ffmpeg cores. The hashes are checked after download. To switch version,
  * change FFMPEG_CORE_VERSION.
+ * 0.12.10 runs without threads (Slow mode): @ffmpeg/ffmpeg 0.13 can't start its thread script.
  */
 const FFMPEG_CORES = {
   '0.13.0': {

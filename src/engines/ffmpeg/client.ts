@@ -66,8 +66,9 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
         for (const line of message.split(/[\r\n]+/)) {
           log.push(line)
           listen(type, line)
-          // A thread that aborts can leave the command waiting for ever.
-          if (line.startsWith('Aborted(')) fail(new Error(line))
+          // A thread that aborts can leave the command waiting for ever. Core 0.12 also logs a
+          // bare "Aborted()" after commands that went well.
+          if (/^Aborted\([^)]/.test(line)) fail(new Error(line))
         }
         log.splice(0, log.length - LOG_LINES)
       }
@@ -162,10 +163,11 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
         try {
           found = await job.withInput(file, async (ffmpeg) => {
             const json: string[] = []
-            const code = await job.command(ffmpeg, 'ffprobe', FFPROBE_ARGS, (type, line) => {
+            // Judged by its answer: core 0.12 returns -1 even after a good one.
+            await job.command(ffmpeg, 'ffprobe', FFPROBE_ARGS, (type, line) => {
               if (type === 'stdout') json.push(line)
             })
-            return code === 0 ? parseFfprobe(json.join('\n')) : null
+            return parseFfprobe(json.join('\n'))
           })
         } catch (error) {
           // An engine that won't load can't try the other way either.

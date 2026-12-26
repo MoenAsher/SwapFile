@@ -30,6 +30,10 @@ const JSON_OUTPUT = JSON.stringify({
 type Exec = (core: FakeCore, args: string[]) => Promise<number>
 const succeed: Exec = async () => 0
 const hang: Exec = () => new Promise(() => {})
+const describeFile = async (core: FakeCore) => {
+  core.log(JSON_OUTPUT, 'stdout')
+  return 0
+}
 
 class FakeCore {
   mode = ''
@@ -68,8 +72,7 @@ class FakeCore {
   }
   ffprobe = async () => {
     this.call('ffprobe')
-    this.log(JSON_OUTPUT, 'stdout')
-    return 0
+    return this.world.ffprobe(this)
   }
   createDir = async () => true
   mount = async () => {
@@ -108,6 +111,7 @@ interface World {
   statuses: EngineStatus[]
   canMount: boolean
   exec: Exec
+  ffprobe: (core: FakeCore) => Promise<number>
   startMt(): Promise<void>
 }
 
@@ -120,6 +124,7 @@ function setup(deps: Partial<LoaderDeps> = {}, stored = new Map<string, string>(
     statuses: [],
     canMount: true,
     exec: succeed,
+    ffprobe: describeFile,
     startMt: async () => {},
   }
   const download = async (url: string) => {
@@ -261,6 +266,35 @@ describe('loading', () => {
     await expect(probing).rejects.toMatchObject({ name: 'AbortError' })
     finish()
     await expect(engine.probe(file)).resolves.toMatchObject({ container: 'mpegts' })
+    expect(world.cores).toHaveLength(1)
+  })
+
+  it('lets a probe be cancelled while it is reading, and answers the next one', async () => {
+    const { engine, world } = setup()
+    world.ffprobe = () => new Promise(() => {})
+    const cancel = new AbortController()
+    const probing = engine.probe(file, cancel.signal)
+    await vi.waitFor(() => expect(world.cores[0]?.calls).toContain('ffprobe'))
+    cancel.abort()
+    await expect(probing).rejects.toMatchObject({ name: 'AbortError' })
+    world.ffprobe = describeFile
+    expect((await engine.probe(file)).video?.codec).toBe('h264')
+    expect(world.cores[0]?.terminated).toBe(true)
+  })
+
+  it('accepts what core 0.12 does after commands that went well', async () => {
+    const { engine, world } = setup()
+    world.ffprobe = async (core) => {
+      await describeFile(core)
+      core.log('Aborted()')
+      return -1
+    }
+    world.exec = async (core) => {
+      core.log('Aborted()')
+      return 0
+    }
+    expect((await engine.probe(file)).video?.codec).toBe('h264')
+    expect((await run(engine)).size).toBe(3)
     expect(world.cores).toHaveLength(1)
   })
 

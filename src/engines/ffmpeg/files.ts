@@ -33,7 +33,7 @@ export async function openInput(ffmpeg: FFmpegCore, file: File): Promise<Input> 
 }
 
 /** Reads in pieces, so that no single buffer has to hold the whole output. */
-export async function readOutput(ffmpeg: FFmpegCore, path: string, type: string): Promise<Blob> {
+async function readPieces(ffmpeg: FFmpegCore, path: string): Promise<Blob[]> {
   const parts: Blob[] = []
   const fd = await ffmpeg.open(path, 'r')
   for (;;) {
@@ -42,6 +42,15 @@ export async function readOutput(ffmpeg: FFmpegCore, path: string, type: string)
     parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]))
   }
   await ffmpeg.close(fd)
+  return parts
+}
+
+export async function readOutput(ffmpeg: FFmpegCore, path: string, type: string): Promise<Blob> {
+  const parts = await readPieces(ffmpeg, path).catch(async (error: unknown) => {
+    // Core 0.12 can only hand over the whole file.
+    if (!String(error).includes('getStreamChecked')) throw error
+    return [(await ffmpeg.readFile(path)) as Uint8Array<ArrayBuffer>]
+  })
   const output = new Blob(parts, { type })
   if (!output.size) throw new ConversionError(UNREADABLE, 'The output was empty.')
   return output

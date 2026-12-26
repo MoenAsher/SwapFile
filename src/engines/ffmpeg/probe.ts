@@ -9,8 +9,11 @@ export const FFPROBE_ARGS = [
   '-show_streams',
   INPUT_PATH,
 ]
-/** With no output, ffmpeg describes the file and exits with 1. */
-export const FALLBACK_ARGS = ['-hide_banner', '-i', INPUT_PATH]
+/**
+ * With no output, ffmpeg describes the file and exits with 1. Core 0.12 keeps ffprobe's quieter
+ * log level until told otherwise.
+ */
+export const FALLBACK_ARGS = ['-hide_banner', '-v', 'info', '-i', INPUT_PATH]
 
 /** Both readers round alike, so they give the same answer. */
 const round = (value: number) => Math.round(value * 100) / 100

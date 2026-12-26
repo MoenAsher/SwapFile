@@ -26,6 +26,7 @@ export type FFmpegCore = Pick<
   | 'deleteFile'
   | 'open'
   | 'read'
+  | 'readFile'
   | 'close'
   | 'terminate'
   | 'on'
