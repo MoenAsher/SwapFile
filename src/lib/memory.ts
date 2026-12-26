@@ -1,4 +1,10 @@
-// Contract: signatures only until milestone 3, round 1 fills them in.
+import { outputDuration, scaledHeight, videoPathFor } from '../engines/ffmpeg/buildFfmpegArgs'
+import { presetFor } from '../engines/ffmpeg/presets'
+import type { AudioSettings, ConvertSettings, ProbeResult } from '../engines/ffmpeg/types'
+import { formatBytes } from './filenames'
+
+const MOBILE_LIMIT = 1.2e9
+const DESKTOP_LIMIT = 2e9
 
 export interface MemoryCheck {
   inputBytes: number
@@ -18,14 +24,51 @@ export interface MemoryVerdict {
   tooLarge: boolean
 }
 
-export function checkMemory(_check: MemoryCheck): MemoryVerdict {
-  throw new Error('Not built yet')
+export function checkMemory(check: MemoryCheck): MemoryVerdict {
+  const { inputBytes, outputBytes, mounted, mobile, deviceMemoryGB } = check
+  const needBytes = inputBytes * (mounted ? 1 : 2) + outputBytes
+  const cap = mobile ? MOBILE_LIMIT : DESKTOP_LIMIT
+  const limitBytes = deviceMemoryGB ? Math.min(cap, (deviceMemoryGB * 1e9) / 2) : cap
+  return { needBytes, limitBytes, tooLarge: needBytes > limitBytes }
 }
 
 /** The §7.4 warning. Leaves out the "Fast" advice when that is already the choice. */
 export function tooLargeMessage(
-  _inputBytes: number,
-  _options: { mobile: boolean; fast: boolean },
+  inputBytes: number,
+  options: { mobile: boolean; fast: boolean },
 ): string {
-  throw new Error('Not built yet')
+  const { mobile, fast } = options
+  const where = mobile ? "your phone's browser" : 'this browser'
+  const tryFast = fast ? '' : ` Try '${presetFor('fast').label}'${mobile ? ', or' : '.'}`
+  const elsewhere = !mobile ? '' : fast ? ' Convert on a computer.' : ' convert on a computer.'
+  return `This ${formatBytes(inputBytes)} clip may be too large for ${where}.${tryFast}${elsewhere}`
+}
+
+function soundBytes(probe: ProbeResult, settings: AudioSettings, seconds: number): number {
+  const { format, audioBitrate } = settings
+  if (format !== 'wav' && format !== 'flac') return ((audioBitrate ?? 192) * 1000 * seconds) / 8
+  // 16-bit samples; FLAC packs them to roughly half.
+  const pcm = (probe.audio?.sampleRate ?? 48000) * (probe.audio?.channels ?? 2) * 2 * seconds
+  return format === 'wav' ? pcm : pcm / 2
+}
+
+/** A rough size for the result, for the estimate above. Never more than twice the input. */
+export function expectedOutputBytes(
+  inputBytes: number,
+  probe: ProbeResult,
+  settings: ConvertSettings,
+): number {
+  const seconds = outputDuration(probe, settings)
+  const kept = seconds !== null && probe.duration ? seconds / probe.duration : 1
+  let bytes = inputBytes * kept
+  if (settings.kind === 'audio') {
+    if (seconds !== null) bytes = soundBytes(probe, settings, seconds)
+  } else if (settings.format === 'gif' || settings.preset === 'gif') {
+    bytes *= 2
+  } else if (probe.video && videoPathFor(probe, settings) === 'encode') {
+    const height = scaledHeight(probe.video, settings)
+    if (height !== null) bytes *= (height / probe.video.height) ** 2
+    if (settings.preset === 'smaller') bytes *= 0.6
+  }
+  return Math.round(Math.min(bytes, inputBytes * 2))
 }
