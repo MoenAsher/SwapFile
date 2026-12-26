@@ -37,11 +37,11 @@ export function tooLargeMessage(
   inputBytes: number,
   options: { mobile: boolean; fast: boolean },
 ): string {
-  const where = options.mobile ? "your phone's browser" : 'this browser'
-  const advice = options.fast
-    ? 'Convert on a computer.'
-    : `Try '${presetFor('fast').label}', or convert on a computer.`
-  return `This ${formatBytes(inputBytes)} clip may be too large for ${where}. ${advice}`
+  const { mobile, fast } = options
+  const where = mobile ? "your phone's browser" : 'this browser'
+  const tryFast = fast ? '' : ` Try '${presetFor('fast').label}'${mobile ? ', or' : '.'}`
+  const elsewhere = !mobile ? '' : fast ? ' Convert on a computer.' : ' convert on a computer.'
+  return `This ${formatBytes(inputBytes)} clip may be too large for ${where}.${tryFast}${elsewhere}`
 }
 
 function soundBytes(probe: ProbeResult, settings: AudioSettings, seconds: number): number {

@@ -44,6 +44,15 @@ const IN = [...HEAD, '-i', '/in/input']
 const MAPS = ['-map', '0:0', '-map', '0:1']
 const AAC192 = ['-c:a', 'aac', '-b:a', '192k']
 const FASTSTART = ['-movflags', '+faststart']
+const META = [
+  ...['-map_metadata', '0'],
+  ...['-metadata', 'location=', '-metadata:s', 'location='],
+  ...['-metadata', 'location-eng=', '-metadata:s', 'location-eng='],
+  ...['-metadata', 'com.apple.quicktime.location.ISO6709='],
+  ...['-metadata:s', 'com.apple.quicktime.location.ISO6709='],
+  ...['-metadata', 'com.apple.quicktime.location.accuracy.horizontal='],
+  ...['-metadata:s', 'com.apple.quicktime.location.accuracy.horizontal='],
+]
 const x264 = (crf: number) => [
   ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf)],
   ...['-pix_fmt', 'yuv420p'],
@@ -58,6 +67,7 @@ describe('fast path', () => {
       ...['-c:v', 'copy'],
       ...AAC192,
       ...FASTSTART,
+      ...META,
       `/out/output.${format}`,
     ])
     expect(videoPathFor(mts, video({ format }))).toBe('copy')
@@ -69,6 +79,7 @@ describe('fast path', () => {
       ...MAPS,
       ...['-c:v', 'copy', '-c:a', 'copy'],
       ...FASTSTART,
+      ...META,
       '/out/output.mov',
     ])
   })
@@ -79,6 +90,7 @@ describe('fast path', () => {
       ...MAPS,
       ...['-c:v', 'copy', '-tag:v', 'hvc1', '-c:a', 'copy'],
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
     expect(buildFfmpegArgs(withVideo('hevc'), video({ format: 'mkv' }))).not.toContain('hvc1')
@@ -94,6 +106,7 @@ describe('fast path', () => {
       ...IN,
       ...['-map', '0:0', '-c:v', 'copy', '-an'],
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -111,6 +124,7 @@ describe('fast path', () => {
       ...['-c:v', 'copy'],
       ...AAC192,
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -123,6 +137,7 @@ describe('fast path', () => {
       ...x264(20),
       ...['-c:a', 'copy'],
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -133,6 +148,7 @@ describe('fast path', () => {
       ...IN,
       ...MAPS,
       ...['-c:v', 'copy', '-c:a', 'copy'],
+      ...META,
       '/out/output.mkv',
     ])
   })
@@ -148,6 +164,7 @@ describe('re-encode', () => {
       ...x264(20),
       ...AAC192,
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -160,6 +177,7 @@ describe('re-encode', () => {
       ...x264(23),
       ...AAC192,
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -171,6 +189,7 @@ describe('re-encode', () => {
       ...x264(26),
       ...['-c:a', 'aac', '-b:a', '128k'],
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -195,6 +214,7 @@ describe('re-encode', () => {
       ...x264(30),
       ...AAC192,
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
     expect(after(buildFfmpegArgs(mts, video({ preset: 'smaller', crf: 18 })), '-crf')).toBe('18')
@@ -208,6 +228,7 @@ describe('re-encode', () => {
       ...x264(20),
       ...AAC192,
       ...FASTSTART,
+      ...META,
       '/out/output.mp4',
     ])
   })
@@ -235,6 +256,7 @@ describe('re-encode', () => {
       ...['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1'],
       ...['-crf', '20', '-b:v', '0', '-pix_fmt', 'yuv420p'],
       ...['-c:a', 'libopus', '-b:a', '192k'],
+      ...META,
       '/out/output.webm',
     ])
   })
@@ -261,7 +283,7 @@ describe('GIF', () => {
     ...IN,
     '-filter_complex',
     `[0:0]fps=12,scale='min(480,iw)':-1:flags=lanczos,${palette}`,
-    ...['-map', '[v]', '/out/output.gif'],
+    ...['-map', '[v]', ...META, '/out/output.gif'],
   ]
 
   it('uses a palette in one command, from either the format or the preset', () => {
@@ -292,6 +314,7 @@ describe('sound only', () => {
       ...IN,
       ...['-map', '0:1', '-vn'],
       ...codec,
+      ...META,
       `/out/output.${format}`,
     ])
   })
@@ -304,6 +327,21 @@ describe('sound only', () => {
   it('refuses a file without the stream asked for', () => {
     expect(() => buildFfmpegArgs({ ...mts, audio: null }, sound('mp3'))).toThrow(ConversionError)
     expect(() => buildFfmpegArgs({ ...mts, video: null }, video())).toThrow(ConversionError)
+  })
+})
+
+describe('location', () => {
+  it.each([
+    video(),
+    video({ crf: 23 }),
+    video({ format: 'mov' }),
+    video({ format: 'mkv' }),
+    video({ format: 'webm' }),
+    video({ format: 'gif' }),
+    ...(['mp3', 'm4a', 'wav', 'flac', 'ogg'] as const).map((format) => sound(format)),
+  ])('is cleared and the date kept in every output: %o', (settings) => {
+    const args = buildFfmpegArgs(phone, settings)
+    expect(args.slice(-META.length - 1, -1)).toEqual(META)
   })
 })
 

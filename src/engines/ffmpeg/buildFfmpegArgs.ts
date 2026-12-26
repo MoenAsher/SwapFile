@@ -22,6 +22,22 @@ const GIF_FPS = 12
 /** Seconds decoded and thrown away before a re-encoded cut: more than a camera's keyframe gap. */
 const PREROLL = 3
 
+/** The tags that carry where a phone was, as ffmpeg names them on reading. */
+const LOCATION_TAGS = [
+  'location',
+  'location-eng',
+  'com.apple.quicktime.location.ISO6709',
+  'com.apple.quicktime.location.accuracy.horizontal',
+]
+
+// `-map_metadata 0` keeps the recording date, which ffmpeg otherwise drops. Ogg keeps its tags on
+// the stream, so location is cleared there as well as on the file.
+const METADATA_ARGS = [
+  '-map_metadata',
+  '0',
+  ...LOCATION_TAGS.flatMap((tag) => ['-metadata', `${tag}=`, '-metadata:s', `${tag}=`]),
+]
+
 const isGif = (settings: VideoSettings) => settings.format === 'gif' || settings.preset === 'gif'
 
 /** Drops whichever ends of a trim make no sense for this clip. */
@@ -196,6 +212,7 @@ export const buildFfmpegArgs: BuildFfmpegArgs = (probe, settings) => {
     INPUT_PATH,
     ...trim.after,
     ...(settings.kind === 'video' ? videoArgs(probe, settings) : audioArgs(probe, settings)),
+    ...METADATA_ARGS,
     outputPath(extensionFor(settings)),
   ]
 }

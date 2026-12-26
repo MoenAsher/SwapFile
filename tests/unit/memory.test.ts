@@ -44,10 +44,14 @@ describe('tooLargeMessage', () => {
     )
   })
 
-  it('leaves out Fast when chosen and the phone when not on one', () => {
-    expect(tooLargeMessage(2.8e9, { mobile: false, fast: true })).toBe(
-      'This 2.8 GB clip may be too large for this browser. Convert on a computer.',
-    )
+  const start = 'This 2.8 GB clip may be too large for'
+
+  it.each([
+    [true, true, `${start} your phone's browser. Convert on a computer.`],
+    [false, false, `${start} this browser. Try 'Fast, keep quality'.`],
+    [false, true, `${start} this browser.`],
+  ])('mobile %s, fast %s', (mobile, fast, text) => {
+    expect(tooLargeMessage(2.8e9, { mobile, fast })).toBe(text)
   })
 })
 
