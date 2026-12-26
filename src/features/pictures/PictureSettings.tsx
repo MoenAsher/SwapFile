@@ -24,7 +24,11 @@ export function PictureSettings() {
         <GroupBox label="Quality">
           <label className={styles.field}>
             <span>
-              Quality <output className={styles.value}>{choices.quality}</output>
+              {/* Not an <output>: the label would name that instead of the slider. */}
+              Quality{' '}
+              <span className={styles.value} aria-hidden>
+                {choices.quality}
+              </span>
             </span>
             <input
               type="range"

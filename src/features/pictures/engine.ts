@@ -17,27 +17,36 @@ export function loadEngine(): Promise<ImageEngine> {
   return engine
 }
 
-/** A running batch keeps the engine, so it can finish while the user is elsewhere. */
-function releaseEngine() {
-  if (useRuns.getState().startedAt.pictures !== undefined) return
-  engine?.then(
+let pageOpen = false
+
+/** Stops the workers once the page is closed and no batch is still using them. */
+function releaseIfUnused() {
+  if (!engine || pageOpen || useRuns.getState().startedAt.pictures !== undefined) return
+  engine.then(
     (e) => e.dispose(),
     () => {},
   )
   engine = undefined
 }
 
+// For a batch that ends while the user is elsewhere.
+useRuns.subscribe(releaseIfUnused)
+
 /** Loads the engine with the page, and says how many files it takes at once. */
 export function useImageEngine(): number | undefined {
   const [concurrency, setConcurrency] = useState<number>()
 
   useEffect(() => {
+    pageOpen = true
     // A failed download is reported by the files that need it.
     loadEngine().then(
       (e) => setConcurrency(e.concurrency),
       () => {},
     )
-    return releaseEngine
+    return () => {
+      pageOpen = false
+      releaseIfUnused()
+    }
   }, [])
 
   return concurrency

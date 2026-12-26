@@ -236,3 +236,45 @@ test('Home asks for nothing from the image engine', async ({ page }) => {
     .click()
   await expect.poll(() => requested.filter((path) => /client/.test(path)).length).toBeGreaterThan(0)
 })
+
+test('the keyboard keeps its place through converting and previewing', async ({ page }) => {
+  await page.goto('/pictures')
+  await choose(page, picture('a.heic'), picture('b.heic'))
+  await button(page, 'Convert 2 files').focus()
+  // Focus must land on whatever replaces the pressed button, both when the run starts and ends.
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    document.addEventListener('focusin', (e) => seen.push((e.target as Element).textContent ?? ''))
+  })
+  await page.keyboard.press('Enter')
+  await expect(button(page, 'Convert again')).toBeFocused()
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
+    'Cancel',
+    'Convert again',
+  ])
+
+  const preview = page.getByRole('button', { name: /^Preview/ }).first()
+  await preview.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).press('Enter')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(preview).toBeFocused()
+})
+
+test('the quality slider has a name', async ({ page }) => {
+  await page.goto('/pictures')
+  await choose(page, picture('a.heic'))
+  const settings = button(page, 'Settings')
+  if (await settings.isVisible()) await settings.click()
+  await expect(page.getByRole('slider', { name: 'Quality', exact: true })).toHaveValue('85')
+})
+
+test('a batch finishes after leaving the page, then its workers stop', async ({ page }) => {
+  await page.goto('/pictures')
+  await choose(page, picture('a.heic'), picture('b.heic'))
+  await button(page, 'Convert 2 files').click()
+  await page.getByRole('link', { name: 'Recast' }).click()
+  await expect(page.getByText('Conversion complete')).toBeVisible()
+  await expect.poll(() => page.workers().length).toBe(0)
+})

@@ -7,7 +7,10 @@ interface Props {
   children: ReactNode
 }
 
-/** Modal window around one finished file. Mounted only while open. */
+/**
+ * Modal window around one finished file. Mounted only while open. It must close before it
+ * unmounts, or the browser doesn't return focus to the button that opened it.
+ */
 export function PreviewDialog({ title, onClose, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -28,7 +31,7 @@ export function PreviewDialog({ title, onClose, children }: Props) {
       </div>
       <div className={styles.body}>
         {children}
-        <button type="button" className="button primary" onClick={onClose}>
+        <button type="button" className="button primary" onClick={() => dialog.current?.close()}>
           Close
         </button>
       </div>

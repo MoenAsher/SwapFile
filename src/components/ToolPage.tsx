@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { TOOLS } from '../features/tools'
 import { countFiles, rejectedMessage } from '../lib/messages'
+import { useFocusHandover } from '../lib/useFocusHandover'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import type { Runner } from '../queue/contracts'
 import { cancelJob, resetJobs, useRuns } from '../queue/scheduler'
@@ -81,6 +82,8 @@ export function ToolPage({
     if (!waiting) resetJobs(tool)
     void run(tool, createRunner(), concurrency)
   }
+
+  const mainButton = useFocusHandover()
 
   const settings = def.outputs.length > 0 && (
     <>
@@ -183,7 +186,7 @@ export function ToolPage({
             </>
           ) : running ? (
             <>
-              <button type="button" className="button" onClick={() => stop(tool)}>
+              <button ref={mainButton} type="button" className="button" onClick={() => stop(tool)}>
                 <X size={20} strokeWidth={1.5} aria-hidden />
                 Cancel
               </button>
@@ -195,7 +198,7 @@ export function ToolPage({
               </div>
             </>
           ) : (
-            <button type="button" className="start-button" onClick={convert}>
+            <button ref={mainButton} type="button" className="start-button" onClick={convert}>
               {waiting ? `Convert ${countFiles(waiting)}` : 'Convert again'}
             </button>
           )}
