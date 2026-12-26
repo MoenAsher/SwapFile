@@ -40,6 +40,8 @@ const NON_TEXT = [
   // Focus ring: blue on content, white on blue chrome and selected items.
   ...on(['select'], ['desk', 'window', 'window-2']),
   ...on(['title-ink'], ['title-a', 'title-b', 'select']),
+  // Borders of the number, list and colour fields.
+  ...on(['ink-2'], ['window', 'bevel-lo']),
   // Progress blocks in their track.
   ...on(['progress'], ['bevel-lo']),
 ]

@@ -48,6 +48,11 @@
   min-width: 0;
 }
 
+.overall {
+  flex: 1;
+  min-width: 6rem;
+}
+
 .note {
   flex-basis: 100%;
   font-size: var(--step--1);

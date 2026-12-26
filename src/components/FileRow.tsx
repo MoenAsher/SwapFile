@@ -4,6 +4,7 @@ import { formatBytes, middleSplit } from '../lib/filenames'
 import type { Job } from '../queue/types'
 import type { FileRowProps } from './contracts'
 import { FileThumb } from './FileThumb'
+import { Elapsed } from './ElapsedTime'
 import styles from './FileRow.module.css'
 import { SegmentedProgress } from './SegmentedProgress'
 
@@ -24,7 +25,7 @@ function statusText(job: Job): string {
 
 export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
   const [showLog, setShowLog] = useState(false)
-  const { file, format, status, error } = job
+  const { file, format, status, error, output, startedAt } = job
   const [start, end] = middleSplit(file.name)
   const running = status === 'preparing' || status === 'converting'
 
@@ -40,13 +41,22 @@ export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
           <span>
             {formatBytes(file.size)} {format.toUpperCase()}
           </span>
-          <span className={styles[status]}>{statusText(job)}</span>
+          <span className={styles[status]}>
+            {statusText(job)}
+            {/* Some formats report no percentage, so the time shows the file is still going. */}
+            {running && startedAt !== undefined && (
+              <>
+                {' '}
+                <Elapsed since={startedAt} />
+              </>
+            )}
+          </span>
         </p>
       </div>
       <button
         type="button"
         className="iconButton"
-        aria-label={`Remove ${file.name}`}
+        aria-label={`${running ? 'Cancel' : 'Remove'} ${file.name}`}
         onClick={onRemove}
       >
         <X size={20} strokeWidth={1.5} aria-hidden />
@@ -70,6 +80,11 @@ export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
             </pre>
           )}
         </div>
+      )}
+      {status === 'done' && output && (
+        <p className={styles.output}>
+          {output.name} <span>{formatBytes(output.blob.size)}</span>
+        </p>
       )}
       {note && <p className={styles.note}>{note}</p>}
       {status === 'done' && actions && <div className={styles.actions}>{actions}</div>}
