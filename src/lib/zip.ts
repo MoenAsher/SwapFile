@@ -4,6 +4,7 @@ export interface NamedBlob {
 }
 
 /** Packs files into one .zip. Names must already be unique. */
-export function zipFiles(_files: NamedBlob[]): Promise<Blob> {
-  throw new Error('Not built yet')
+export async function zipFiles(files: NamedBlob[]): Promise<Blob> {
+  const { downloadZip } = await import('client-zip')
+  return downloadZip(files.map(({ name, blob }) => ({ name, input: blob }))).blob()
 }
