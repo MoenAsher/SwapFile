@@ -274,6 +274,8 @@ test('the keyboard keeps its place through converting and previewing', async ({ 
 test('the quality slider has a name', async ({ page }) => {
   await page.goto('/pictures')
   await choose(page, picture('a.heic'))
+  // The taskbar, and with it the button, only appears once the file is listed.
+  await expect(rows(page)).toHaveCount(1)
   const settings = button(page, 'Settings')
   if (await settings.isVisible()) await settings.click()
   await expect(page.getByRole('slider', { name: 'Quality', exact: true })).toHaveValue('85')

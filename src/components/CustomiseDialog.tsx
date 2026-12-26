@@ -27,6 +27,17 @@ export function CustomiseDialog<T extends Record<string, unknown>>({
     if (!dialog.current?.open) dialog.current?.showModal()
   }, [])
 
+  // Once the file has been taken by a run, these settings can no longer apply to it.
+  const [openedAt] = useState(job.startedAt)
+  const overtaken =
+    job.status === 'preparing' || job.status === 'converting' || job.startedAt !== openedAt
+  useEffect(() => {
+    if (!overtaken) return
+    dialog.current?.close()
+    // The button that opened the dialog is gone, so focus goes to the file's row.
+    document.querySelector<HTMLElement>(`[data-job="${job.id}"] button`)?.focus()
+  }, [overtaken, job.id])
+
   function save() {
     const latest = useQueue.getState().jobs.find((j) => j.id === job.id)
     if (latest) applySettings(latest, value)

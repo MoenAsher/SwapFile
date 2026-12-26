@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { buildFfmpegArgs, outputDuration, videoPathFor } from '../../engines/ffmpeg/buildFfmpegArgs'
 import { presetFor } from '../../engines/ffmpeg/presets'
 import {
@@ -35,15 +36,23 @@ async function lostPicture(engine: FfmpegEngine, output: File, signal: AbortSign
   }
 }
 
+/**
+ * By job id, the settings its latest run is using. They differ from the job's own when the batch
+ * has changed since, or when a cut had to be re-encoded, so a row can say what really ran.
+ */
+export const useRanSettings = create<Record<string, ConvertSettings>>()(() => ({}))
+
 export const mediaRunner: MediaRunner =
   (settingsFor) =>
   async (job, { signal, onProgress }) => {
     const settings = settingsFor(job)
+    useRanSettings.setState({ [job.id]: settings })
     const engine = await abortable(loadEngine(), signal)
     try {
       const probe = await probeFor(engine, job, signal)
 
       const convert = async (using: ConvertSettings, report: (percent: number) => void) => {
+        useRanSettings.setState({ [job.id]: using })
         const args = buildFfmpegArgs(probe, using)
         const path = args.at(-1) ?? ''
         const blob = await engine.run(

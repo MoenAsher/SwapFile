@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { FormatPicker } from '../../components/FormatPicker'
 import { GroupBox } from '../../components/GroupBox'
 import { videoPathFor } from '../../engines/ffmpeg/buildFfmpegArgs'
@@ -35,6 +35,7 @@ interface Props {
 /** Every video setting, for the whole batch or for one file. */
 export function VideoSettingsControls({ value, onChange }: Props) {
   const id = useId()
+  const quality = useRef<HTMLInputElement>(null)
   const set = (patch: Partial<VideoChoices>) => onChange({ ...value, ...patch })
   const settings: VideoSettings = videoSettings(value)
   const preset = presetFor(value.preset)
@@ -107,6 +108,7 @@ export function VideoSettingsControls({ value, onChange }: Props) {
                   </span>
                 </span>
                 <input
+                  ref={quality}
                   type="range"
                   min={18}
                   max={32}
@@ -120,7 +122,15 @@ export function VideoSettingsControls({ value, onChange }: Props) {
                 <span>Smaller file</span>
               </p>
               {value.crf !== null && (
-                <button type="button" className="textButton" onClick={() => set({ crf: null })}>
+                <button
+                  type="button"
+                  className="textButton"
+                  onClick={() => {
+                    // This button goes away, so focus moves to the slider it reset.
+                    quality.current?.focus()
+                    set({ crf: null })
+                  }}
+                >
                   Use the preset's quality
                 </button>
               )}

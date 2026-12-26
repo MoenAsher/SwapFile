@@ -13,7 +13,7 @@ import { useQueue } from '../../queue/store'
 import type { Job } from '../../queue/types'
 import type { SettingsFor } from '../media/contracts'
 import { trayText, useMediaEngine } from '../media/engine'
-import { mediaRunner } from '../media/runner'
+import { mediaRunner, useRanSettings } from '../media/runner'
 import { useMemoryGuard } from '../media/useMemoryGuard'
 import { EngineWindow } from './EngineWindow'
 import styles from './VideoPage.module.css'
@@ -36,6 +36,7 @@ export default function VideoPage() {
   const guard = useMemoryGuard()
   const format = useFormat('video')!
   const video = useSettings((s) => s.video)
+  const ran = useRanSettings()
   const combed = useQueue((s) =>
     s.jobs.some(
       (j) =>
@@ -45,11 +46,13 @@ export default function VideoPage() {
     ),
   )
 
-  /** Which way a file will go, once the engine has looked inside it. */
+  /** Which way a file will go, or went, once the engine has looked inside it. */
   function path(job: Job): string[] {
     if (!job.probe?.video) return []
+    const used = job.status === 'waiting' ? undefined : ran[job.id]
     const choices = (job.settings as VideoChoices | undefined) ?? { format, ...video }
-    const copies = videoPathFor(job.probe, videoSettings(choices)) === 'copy'
+    const settings = used?.kind === 'video' ? used : videoSettings(choices)
+    const copies = videoPathFor(job.probe, settings) === 'copy'
     return [copies ? 'Fast copy' : 'Re-encode']
   }
 
@@ -65,6 +68,7 @@ export default function VideoPage() {
         tool="video"
         settings={<BatchSettings />}
         createRunner={createRunner}
+        admit={(jobs) => guard.confirm(jobs, readSettings())}
         status={trayText(status)}
         tags={path}
         notices={
