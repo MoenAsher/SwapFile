@@ -16,3 +16,20 @@
 .clock {
   font-family: var(--font-mono);
 }
+
+.why {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.explanation {
+  flex-basis: 100%;
+  font-size: var(--step--1);
+}
