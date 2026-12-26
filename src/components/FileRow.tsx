@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { formatBytes, middleSplit } from '../lib/filenames'
 import type { Job } from '../queue/types'
+import type { FileRowProps } from './contracts'
 import { FileThumb } from './FileThumb'
 import styles from './FileRow.module.css'
+import { SegmentedProgress } from './SegmentedProgress'
 
 function statusText(job: Job): string {
   switch (job.status) {
@@ -20,7 +22,7 @@ function statusText(job: Job): string {
   }
 }
 
-export function FileRow({ job, onRemove }: { job: Job; onRemove: () => void }) {
+export function FileRow({ job, onRemove, note, actions }: FileRowProps) {
   const [showLog, setShowLog] = useState(false)
   const { file, format, status, error } = job
   const [start, end] = middleSplit(file.name)
@@ -69,16 +71,14 @@ export function FileRow({ job, onRemove }: { job: Job; onRemove: () => void }) {
           )}
         </div>
       )}
+      {note && <p className={styles.note}>{note}</p>}
+      {status === 'done' && actions && <div className={styles.actions}>{actions}</div>}
       {running && (
-        <div
-          className={styles.track}
-          role="progressbar"
-          aria-label={`Converting ${file.name}`}
-          aria-valuenow={Math.round(job.progress)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div className={styles.bar} style={{ width: `${job.progress}%` }} />
+        <div className={styles.progress}>
+          <SegmentedProgress
+            value={status === 'preparing' ? null : job.progress}
+            label={`Converting ${file.name}`}
+          />
         </div>
       )}
     </li>

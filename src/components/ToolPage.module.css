@@ -1,20 +1,17 @@
-.page {
+.page,
+.content {
   display: grid;
   gap: var(--space-5);
 }
 
-.intro {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.intro p,
+.intro,
 .help {
   color: var(--ink-2);
 }
 
 .files {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -28,10 +25,11 @@
   display: none;
 }
 
+/* Sunken panel: the bevel turned inside out. */
 .list {
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: var(--radius);
+  border: 2px solid;
+  border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo);
+  background: var(--desk);
 }
 
 .clear {
@@ -43,12 +41,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22rem;
   align-items: start;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 .panel {
-  padding: var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  min-width: 0;
+}
+
+.note {
+  flex-basis: 100%;
+  font-size: var(--step--1);
 }

@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { ToastHost } from '../components/ToastHost'
 import { APP_NAME } from '../config'
 import { MAIN_TOOLS, TOOLS } from '../features/tools'
 import styles from './Layout.module.css'
@@ -43,6 +44,7 @@ export function Layout() {
         <p>Your files stay on this device. Nothing is uploaded.</p>
         <Link to="/about">How it works</Link>
       </footer>
+      <ToastHost />
     </div>
   )
 }

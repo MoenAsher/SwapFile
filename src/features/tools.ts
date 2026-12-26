@@ -35,7 +35,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   video: {
     path: '/video',
     label: 'Videos',
-    heading: 'Convert videos',
+    heading: 'Video converter',
     description: 'Camera clips to MP4, MOV and more',
     kinds: ['video'],
     accept: '.mts,.m2ts,.mkv,.avi,video/*',
@@ -45,7 +45,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   pictures: {
     path: '/pictures',
     label: 'Pictures',
-    heading: 'Convert pictures',
+    heading: 'Picture converter',
     description: 'iPhone photos to JPG, PNG and more',
     kinds: ['image'],
     accept: IMAGES,
@@ -63,7 +63,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   audio: {
     path: '/audio',
     label: 'Audio',
-    heading: 'Convert audio',
+    heading: 'Audio converter',
     description: 'Change format, or take the sound from a video',
     kinds: ['audio', 'video'],
     accept: 'audio/*,video/*,.mts,.m2ts,.flac,.opus,.ac3,.amr,.wma',
