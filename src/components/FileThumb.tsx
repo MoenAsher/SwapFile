@@ -18,6 +18,8 @@ export function FileThumb({ job }: { job: Job }) {
     el.src = kind === 'video' ? `${url}#t=0.1` : url
     return () => {
       el.removeAttribute('src')
+      // Stops a video's pending reads, which would fail once the URL is gone.
+      if (kind === 'video') el.load()
       URL.revokeObjectURL(url)
     }
   }, [file, kind, showMedia])
