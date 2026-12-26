@@ -1,0 +1,31 @@
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--gutter));
+  padding: var(--space-3) var(--gutter) max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.note {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.actions > :last-child {
+  flex: 1;
+}
+
+@media (min-width: 48rem) {
+  .actions > :last-child {
+    flex: 0 1 20rem;
+  }
+}

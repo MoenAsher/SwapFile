@@ -1,0 +1,54 @@
+.page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.intro {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.intro p,
+.help {
+  color: var(--ink-2);
+}
+
+.files {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.help {
+  max-width: 60ch;
+  font-size: var(--step--1);
+}
+
+.message:empty {
+  display: none;
+}
+
+.list {
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius);
+}
+
+.clear {
+  justify-self: start;
+  padding-left: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.panel {
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}

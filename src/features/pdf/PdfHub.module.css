@@ -1,0 +1,40 @@
+.page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.list {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.list a {
+  display: grid;
+  align-content: center;
+  min-height: 4.5rem;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  transition: border-color 150ms;
+}
+
+.list a:hover {
+  border-color: var(--ink);
+}
+
+.label {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.description {
+  color: var(--ink-2);
+}
+
+@media (min-width: 48rem) {
+  .list {
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-6);
+  }
+}

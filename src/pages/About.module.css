@@ -1,0 +1,9 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 65ch;
+}
+
+.page h2 {
+  margin-top: var(--space-4);
+}

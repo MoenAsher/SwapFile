@@ -1,0 +1,40 @@
+.sheet {
+  width: 100%;
+  max-width: 40rem;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.sheet[open] {
+  animation: slide 200ms ease-out;
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--gutter) max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+.handle {
+  justify-self: center;
+  width: 2.5rem;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+@keyframes slide {
+  from {
+    transform: translateY(100%);
+  }
+}
