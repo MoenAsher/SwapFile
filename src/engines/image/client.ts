@@ -8,6 +8,7 @@ import {
   type ImageSource,
   type Reply,
 } from './convert'
+import { NOT_LOADED } from './encode'
 import { fitWithin } from './resize'
 import type { ImageWorkerApi } from './image.worker'
 import type { ImageEngine, ImageResult, ImageSettings } from './types'
@@ -34,7 +35,13 @@ function createWorker(): Runner {
   const worker = new Worker(new URL('./image.worker.ts', import.meta.url), { type: 'module' })
   const api = wrap<ImageWorkerApi>(worker)
   const crashed = new Promise<never>((_resolve, reject) => {
-    worker.onerror = (event) => reject(new ConversionError(NOT_CONVERTED, event.message))
+    // Only an exception in the worker gives an ErrorEvent. A script that never loaded doesn't.
+    worker.onerror = (event) =>
+      reject(
+        event instanceof ErrorEvent
+          ? new ConversionError(NOT_CONVERTED, event.message)
+          : new ConversionError(NOT_LOADED, 'The worker script did not load.'),
+      )
     worker.onmessageerror = () => reject(new ConversionError(NOT_CONVERTED, 'Unreadable reply.'))
   })
   // A worker can also die while idle, with nobody waiting on it.

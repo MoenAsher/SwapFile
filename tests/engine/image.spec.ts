@@ -331,3 +331,20 @@ for (const fallback of [false, true]) {
     expect(await job(page, 'jpg')).toBe('image/jpeg')
   })
 }
+
+test('says the converter did not load when the worker script is missing', async ({
+  page,
+  context,
+}) => {
+  let blocked = true
+  await context.route(
+    (url) => url.pathname.endsWith('/image.worker.ts'),
+    (route) => (blocked ? route.fulfill({ status: 404 }) : route.continue()),
+  )
+  await startEngine(page, false)
+  expect(await job(page, 'jpg')).toBe(
+    "The picture converter didn't load. Check your connection and try again.",
+  )
+  blocked = false
+  expect(await job(page, 'jpg')).toBe('image/jpeg')
+})
