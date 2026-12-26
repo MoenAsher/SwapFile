@@ -274,6 +274,55 @@ for (const [route, name, source, out] of [
     await expect(dialog).toHaveCount(0)
   })
 
+test('the list stays still while files are looked into', async ({ page }) => {
+  await page.goto('/video')
+  await choose(page, clip('first.mts'))
+  await expect(row(page, 'first.mts')).toContainText('Fast copy', SLOW)
+  await button(page, 'Clear list').click()
+
+  // Every place "Clear list" has been, frame by frame, and whether the loading window came back.
+  await page.evaluate(() => {
+    const seen = { places: new Set<number>(), windows: 0 }
+    Object.assign(window, { seen })
+    const look = () => {
+      const clear = [...document.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Clear list',
+      )
+      if (clear) seen.places.add(Math.round(clear.getBoundingClientRect().top + scrollY))
+      if ([...document.querySelectorAll('h2')].some((h) => h.textContent === 'Video engine'))
+        seen.windows++
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await choose(page, clip('a.mts'), clip('b.mts'), clip('c.mts'))
+  await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
+  const seen = () =>
+    page.evaluate(() => {
+      const { places, windows } = (window as never)['seen'] as {
+        places: Set<number>
+        windows: number
+      }
+      return { places: places.size, windows }
+    })
+  expect(await seen()).toEqual({ places: 1, windows: 0 })
+
+  // Removed in the same moment it appears, so while it is being looked into.
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const remove = document.querySelector<HTMLElement>('[aria-label="Remove gone.mts"]')
+      if (!remove) return
+      observer.disconnect()
+      setTimeout(() => remove.click(), 5)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await button(page, 'Clear list').click()
+  await choose(page, clip('gone.mts'), clip('kept.mts'))
+  await expect(row(page, 'kept.mts')).toContainText('Fast copy', SLOW)
+  await expect(rows(page)).toHaveCount(1)
+  expect((await seen()).windows).toBe(0)
+})
+
 test('thumbnails let go of their files without errors', async ({ page }) => {
   test.slow()
   await page.goto('/video')
@@ -281,8 +330,7 @@ test('thumbnails let go of their files without errors', async ({ page }) => {
   for (let round = 0; round < 30; round++) {
     await choose(page, ...four)
     await expect(rows(page)).toHaveCount(4)
-    // By script: the rows are still changing height, which can move the button from under a tap.
-    await button(page, 'Clear list').evaluate((el: HTMLElement) => el.click())
+    await button(page, 'Clear list').click()
     await expect(rows(page)).toHaveCount(0)
   }
   // Long enough for the last thumbnails' files to be released.

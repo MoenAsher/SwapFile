@@ -235,6 +235,10 @@ describe('probing', () => {
     await visit()
     app.queue.getState().removeJob(jobs()[0]!.id)
     await flush()
+    // Stopping it would restart the engine, so the next file waits its turn.
+    expect(probed()).toEqual(['a.mts'])
+    engine().probes[0]!.answer()
+    await flush()
     expect(probed()).toEqual(['a.mts', 'b.mts'])
     engine().probes[1]!.answer()
     await flush()

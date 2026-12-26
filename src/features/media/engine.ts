@@ -78,10 +78,10 @@ export function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> 
 
 /** Files that couldn't be looked into. Converting them says why. */
 const unreadable = new WeakSet<File>()
-let probing: { id: string; controller: AbortController; result: Promise<ProbeResult> } | undefined
+let probing: { id: string; result: Promise<ProbeResult> } | undefined
 let looking = false
 
-function probeAndKeep(e: FfmpegEngine, job: Job, signal: AbortSignal): Promise<ProbeResult> {
+function probeAndKeep(e: FfmpegEngine, job: Job, signal?: AbortSignal): Promise<ProbeResult> {
   return e.probe(job.file, signal).then((probe) => {
     useQueue.getState().updateJob(job.id, { probe })
     return probe
@@ -115,13 +115,13 @@ async function probeWaiting() {
       // The list may have changed during the download.
       const job = nextToProbe()
       if (!job) break
-      const controller = new AbortController()
-      const result = probeAndKeep(e, job, controller.signal)
-      probing = { id: job.id, controller, result }
+      // Left to finish even if the file is removed: stopping it would restart the engine.
+      const result = probeAndKeep(e, job)
+      probing = { id: job.id, result }
       try {
         await result
       } catch (error) {
-        // Removed, or the engine was released.
+        // The engine was released.
         if ((error as Error).name === 'AbortError') continue
         // The engine's fault, not the file's.
         if (e.status().state === 'failed') break
@@ -137,10 +137,7 @@ async function probeWaiting() {
   }
 }
 
-useQueue.subscribe(({ jobs }) => {
-  if (probing && !jobs.some((j) => j.id === probing?.id)) probing.controller.abort()
-  void probeWaiting()
-})
+useQueue.subscribe(() => void probeWaiting())
 
 export const useMediaEngine: MediaEngineHooks['useMediaEngine'] = (tool) => {
   useEffect(() => {

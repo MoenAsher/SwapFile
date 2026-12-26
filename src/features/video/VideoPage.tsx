@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CustomiseDialog } from '../../components/CustomiseDialog'
 import { ToolPage } from '../../components/ToolPage'
 import { videoPathFor } from '../../engines/ffmpeg/buildFfmpegArgs'
@@ -42,13 +43,20 @@ export default function VideoPage() {
       (j) =>
         j.tool === 'video' &&
         (j.format === 'mts' || j.format === 'm2ts') &&
-        j.probe?.video?.interlaced,
+        // Shown until the file turns out otherwise, so that the list doesn't move later.
+        (!j.probe || j.probe.video?.interlaced),
     ),
   )
 
+  // Only the first start is worth a window. One after a cancel would push the list about.
+  const [started, setStarted] = useState(false)
+  if (status.state === 'ready' && !started) setStarted(true)
+
   /** Which way a file will go, or went, once the engine has looked inside it. */
   function path(job: Job): string[] {
-    if (!job.probe?.video) return []
+    // Holds the line's place, or every row would grow under the user's finger.
+    if (!job.probe) return job.status === 'failed' ? [] : ['Not checked yet']
+    if (!job.probe.video) return []
     const used = job.status === 'waiting' ? undefined : ran[job.id]
     const choices = (job.settings as VideoChoices | undefined) ?? { format, ...video }
     const settings = used?.kind === 'video' ? used : videoSettings(choices)
@@ -73,7 +81,7 @@ export default function VideoPage() {
         tags={path}
         notices={
           <>
-            <EngineWindow status={status} />
+            {!(started && status.state === 'starting') && <EngineWindow status={status} />}
             {combed && (
               <p className={styles.hint}>Looks combed on motion? Turn on Deinterlace (slower).</p>
             )}
