@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -19,7 +20,28 @@ const file = (name: string, body = 'x') => ({
 })
 const LONG = 'a-really-long-camera-file-name-that-will-not-fit-on-a-phone-screen.MTS'
 const choose = (page: Page, ...files: ReturnType<typeof file>[]) =>
-  page.locator('input[type=file]').setInputFiles(files)
+  page.locator('input[type=file]').first().setInputFiles(files)
+
+/** A Pictures page with two finished rows, so the zip button shows, and one failed row. */
+async function finishedPictures(page: Page) {
+  const photo = readFileSync('tests/fixtures/photo.heic')
+  await page.goto('/pictures')
+  await choose(
+    page,
+    { name: LONG.replace('MTS', 'heic'), mimeType: '', buffer: photo },
+    { name: 'b.heic', mimeType: '', buffer: photo },
+    file('broken.jpg', '\xff\xd8\xff\x00'),
+  )
+  await page.getByRole('button', { name: 'Convert 3 files' }).click()
+  await expect(page.getByRole('button', { name: 'Download all (.zip)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss: Some files failed' }).click()
+}
+
+/** Axe faults on the page as it stands. */
+async function faults(page: Page, where: string) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  return violations.map((v) => `${where} ${v.id}: ${v.nodes[0]?.html}`)
+}
 
 let problems: string[]
 test.beforeEach(({ page }) => {
@@ -43,9 +65,23 @@ test('every route opens directly, with one heading and no accessibility faults',
   for (const route of ROUTES) {
     await page.goto(route)
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    const { violations } = await new AxeBuilder({ page }).analyze()
-    expect(violations.map((v) => `${route} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
+    expect(await faults(page, route)).toEqual([])
   }
+})
+
+test('finished pictures and every settings group have no accessibility faults', async ({
+  page,
+}, info) => {
+  test.slow()
+  await finishedPictures(page)
+  expect(await faults(page, 'finished')).toEqual([])
+  if (info.project.name !== 'desktop') await page.getByRole('button', { name: 'Settings' }).click()
+  for (const group of ['Output', 'Quality', 'Size', 'Background', 'Privacy'])
+    await expect(page.getByRole('group', { name: group, exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Longest side' }).selectOption('custom')
+  // Let the sheet finish sliding before colours are measured.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  expect(await faults(page, 'settings')).toEqual([])
 })
 
 test('nothing scrolls sideways and tap targets are 48px, at every size', async ({ page }) => {
@@ -58,8 +94,9 @@ test('nothing scrolls sideways and tap targets are 48px, at every size', async (
     [1280, 800],
     [780, 360],
   ]
-  for (const route of ['/', '/video', '/pdf', '/about']) {
-    await page.goto(route)
+  for (const route of ['/', '/video', '/pictures', '/pdf', '/about']) {
+    if (route === '/pictures') await finishedPictures(page)
+    else await page.goto(route)
     if (route === '/video') await choose(page, file(LONG))
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height })

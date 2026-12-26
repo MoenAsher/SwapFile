@@ -92,6 +92,19 @@
   font-size: 0.8125rem;
 }
 
+.output {
+  grid-column: 2 / -1;
+  padding-right: var(--space-3);
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+}
+
+.output span {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 .note {
   grid-column: 2 / -1;
   padding-right: var(--space-3);
