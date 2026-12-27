@@ -115,8 +115,6 @@ async function keepData() {
 
 /** Close it with `doc.loadingTask.destroy()`, which also stops its worker. */
 export async function openPdf(file: Blob, signal: AbortSignal): Promise<PDFDocumentProxy> {
-  // Blocked storage keeps nothing, and stops nothing.
-  keepData().catch(() => {})
   let task: ReturnType<typeof getDocument> | undefined
   try {
     const data = new Uint8Array(await abortable(file.arrayBuffer(), signal))
@@ -137,6 +135,9 @@ export async function openPdf(file: Blob, signal: AbortSignal): Promise<PDFDocum
       throw new ConversionError(ENCRYPTED)
     }
     if (doc.numPages < 1) throw new ConversionError(UNREADABLE, 'No pages.')
+    // Only now, so that it never holds up opening the PDF. Blocked storage keeps nothing, and stops
+    // nothing.
+    keepData().catch(() => {})
     return doc
   } catch (error) {
     task?.destroy().catch(() => {})

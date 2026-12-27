@@ -327,3 +327,29 @@ describe('keep-engines', () => {
     expect(caches.paths(ENGINE_CACHE)).toEqual(['/assets/heic-to-1.js'])
   })
 })
+
+it('downloads a few files at a time, so that the page is never kept waiting', async () => {
+  const names = Array.from({ length: 30 }, (_, i) => `${PDFJS_ASSETS}cmaps/${i}.bcmap`)
+  const shell = Array.from({ length: 30 }, (_, i) => ({ url: `/assets/${i}.js`, revision: null }))
+  let [now, most, all] = [0, 0, 0]
+  const slow = createWorker(shell, {
+    caches,
+    origin: ORIGIN,
+    store,
+    async fetch(request) {
+      most = Math.max(most, ++now)
+      all++
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      now--
+      // One failure doesn't stop the engine files after it.
+      return answer('ok', 'application/octet-stream', String(request).includes('/3.') ? 500 : 200)
+    },
+  })
+  await slow.keep(names.map((name) => ORIGIN + name))
+  expect([most, all]).toEqual([4, 30])
+  expect(caches.paths(ENGINE_CACHE)).toHaveLength(29)
+
+  ;[most, all] = [0, 0]
+  await expect(slow.install()).rejects.toThrow('/assets/3.js')
+  expect([most, all]).toEqual([4, 30])
+})

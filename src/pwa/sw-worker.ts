@@ -39,6 +39,27 @@ const isHtml = (response: Response) =>
 const storable = (path: string, response: Response) =>
   response.status === 200 && !response.redirected && (path === '/' || !isHtml(response))
 
+/**
+ * How many files are downloaded at once in the background. Safari can leave what the page itself
+ * asks for waiting for ever behind a hundred others.
+ */
+const AT_ONCE = 4
+
+/** Like Promise.allSettled over `work`, a few at a time. */
+async function settleAll<T>(
+  items: T[],
+  work: (item: T) => Promise<unknown>,
+): Promise<PromiseSettledResult<unknown>[]> {
+  const results: PromiseSettledResult<unknown>[] = []
+  const queue = [...items]
+  const next = async (): Promise<void> => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift())
+      results.push(...(await Promise.allSettled([work(item)])))
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, next))
+  return results
+}
+
 export function createWorker(files: Listed[], { caches, fetch, origin, store }: WorkerDeps) {
   const shellName = SHELL_PREFIX + hash(JSON.stringify(files))
   const listed = new Set(files.map((file) => file.url))
@@ -50,14 +71,13 @@ export function createWorker(files: Listed[], { caches, fetch, origin, store }: 
   async function install(): Promise<void> {
     const existed = await caches.has(shellName)
     const shell = await caches.open(shellName)
-    const results = await Promise.allSettled(
-      files
-        .filter(({ url }) => !isEngineAsset(url))
-        .map(async ({ url, revision }) => {
-          const response = await fetch(url, revision ? { cache: 'reload' } : undefined)
-          if (!storable(url, response)) throw new Error(`${url}: HTTP ${response.status}`)
-          await shell.put(url, response)
-        }),
+    const results = await settleAll(
+      files.filter(({ url }) => !isEngineAsset(url)),
+      async ({ url, revision }) => {
+        const response = await fetch(url, revision ? { cache: 'reload' } : undefined)
+        if (!storable(url, response)) throw new Error(`${url}: HTTP ${response.status}`)
+        await shell.put(url, response)
+      },
     )
     const failed = results.find((result) => result.status === 'rejected')
     if (!failed) return
@@ -181,15 +201,13 @@ export function createWorker(files: Listed[], { caches, fetch, origin, store }: 
 
   /** Stores engine files that a page loaded before the worker could see it do so. */
   async function keep(urls: string[]): Promise<void> {
-    const writes: Promise<unknown>[] = []
-    await Promise.allSettled(
-      urls.map(async (address) => {
-        const url = new URL(address, origin)
-        if (url.origin !== origin || !isEngineAsset(url.pathname)) return
-        await engineFile(url.pathname, url.href, (work) => writes.push(work))
-      }),
-    )
-    await Promise.all(writes)
+    await settleAll(urls, async (address) => {
+      const url = new URL(address, origin)
+      if (url.origin !== origin || !isEngineAsset(url.pathname)) return
+      const writes: Promise<unknown>[] = []
+      await engineFile(url.pathname, url.href, (work) => writes.push(work))
+      await Promise.all(writes)
+    })
   }
 
   return { shellName, install, activate, respond, keep }
