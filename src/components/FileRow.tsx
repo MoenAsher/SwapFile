@@ -64,6 +64,7 @@ export function FileRow({ job, onRemove, note, actions, tags, plain }: Props) {
       <button
         type="button"
         className="iconButton"
+        data-action="remove"
         aria-label={`${running ? 'Cancel' : 'Remove'} ${file.name}`}
         onClick={onRemove}
       >

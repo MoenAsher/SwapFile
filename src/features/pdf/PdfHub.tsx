@@ -63,7 +63,7 @@ export default function PdfHub() {
                     to={TOOLS[id].path}
                     onClick={(e) => {
                       // Not when it opens in another tab.
-                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) makeRoom(id)
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) makeRoom(id)
                     }}
                   >
                     <span className={styles.label}>{TOOLS[id].label}</span>

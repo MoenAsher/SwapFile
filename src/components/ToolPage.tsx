@@ -128,15 +128,20 @@ export function ToolPage({
     () => (location.state as { notice?: string } | null)?.notice ?? '',
   )
 
-  // Removing a file takes its button away. Unless the focus went elsewhere, it goes to the picker.
+  // Removing a file takes its button away. Unless the focus went elsewhere, it goes to the file
+  // that took its place, or to the picker when none is left.
   const filesPanel = useRef<HTMLElement>(null)
-  const count = jobs.length
-  const lastCount = useRef(count)
+  const ids = jobs.map((j) => j.id).join()
+  const lastIds = useRef(ids)
   useEffect(() => {
-    if (count < lastCount.current && document.activeElement === document.body)
-      filesPanel.current?.querySelector('button')?.focus({ preventScroll: true })
-    lastCount.current = count
-  }, [count])
+    const before = lastIds.current.split(',')
+    lastIds.current = ids
+    const removed = before.findIndex((id) => id && !ids.includes(id))
+    if (removed < 0 || document.activeElement !== document.body) return
+    const buttons = filesPanel.current?.querySelectorAll<HTMLElement>('[data-action="remove"]')
+    const next = buttons?.[Math.min(removed, buttons.length - 1)]
+    ;(next ?? filesPanel.current?.querySelector('button'))?.focus({ preventScroll: true })
+  }, [ids])
 
   async function add(files: File[], notice?: string) {
     let items = await Promise.all(

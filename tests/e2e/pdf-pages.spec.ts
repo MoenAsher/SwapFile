@@ -209,6 +209,18 @@ test('Light never grows a PDF, and Strong shrinks a scan', async ({ page }) => {
   expect(size).toBeLessThan(pdf('scan').buffer.length)
 })
 
+test('removing a file by keyboard moves on to the next one', async ({ page }) => {
+  await page.goto('/pdf/compress')
+  await choose(page, 'alpha', 'beta', 'form')
+  await button(page, 'Remove beta.pdf').press('Enter')
+  await expect(button(page, 'Remove form.pdf')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(button(page, 'Remove alpha.pdf')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(rows(page)).toHaveCount(0)
+  await expect(button(page, 'Choose files')).toBeFocused()
+})
+
 test('pages that are put back are not selected', async ({ page }) => {
   await page.goto('/pdf/organize')
   await choose(page, 'beta')
