@@ -1,5 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { ConversionError, UNREADABLE } from '../../lib/errors'
+import { ENGINE_CACHE } from '../../pwa/caches'
 import { openInput, readOutput } from './files'
 import workerUrl from './ffmpeg.worker.ts?worker&url'
 import { createLoader, type FFmpegCore, type LoaderDeps } from './loader'
@@ -28,6 +29,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
     createFFmpeg: () => new FFmpeg(),
     workerUrl,
     fetch: (url, init) => fetch(url, init),
+    cache: () => caches.open(ENGINE_CACHE),
     isolated: () =>
       globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined',
     storage: () => localStorage,
