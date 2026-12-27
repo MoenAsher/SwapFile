@@ -1,10 +1,10 @@
 import { Download, Eye, Share2 } from 'lucide-react'
 import { canShareFiles, saveFile, shareFiles } from '../lib/share'
-import type { Job } from '../queue/types'
+import type { NamedBlob } from '../lib/zip'
 import { showToast } from './toasts'
 
 interface Props {
-  output: NonNullable<Job['output']>
+  output: NamedBlob
   onPreview?: () => void
 }
 

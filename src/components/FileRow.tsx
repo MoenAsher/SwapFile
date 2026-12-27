@@ -27,9 +27,11 @@ function statusText(job: Job): string {
 type Props = FileRowProps & {
   /** Short labels about how the file will be converted. */
   tags?: string[]
+  /** Leaves out the status, for a file that isn't converted by itself. */
+  plain?: boolean
 }
 
-export function FileRow({ job, onRemove, note, actions, tags }: Props) {
+export function FileRow({ job, onRemove, note, actions, tags, plain }: Props) {
   const [showLog, setShowLog] = useState(false)
   const { file, format, status, error, output, startedAt } = job
   const [start, end] = middleSplit(file.name)
@@ -47,7 +49,7 @@ export function FileRow({ job, onRemove, note, actions, tags }: Props) {
           <span>
             {formatBytes(file.size)} {format.toUpperCase()}
           </span>
-          <span className={styles[status]}>
+          <span className={styles[status]} hidden={plain}>
             {statusText(job)}
             {/* Some formats report no percentage, so the time shows the file is still going. */}
             {running && startedAt !== undefined && (

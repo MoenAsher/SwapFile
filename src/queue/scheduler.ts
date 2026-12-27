@@ -110,7 +110,7 @@ function start(run: Run, id: string) {
   )
 }
 
-function finishJob(run: Run, job: Job, { blob, ext, note }: RunnerResult) {
+function finishJob(run: Run, job: Job, { blob, ext, base, note }: RunnerResult) {
   const { jobs, updateJob } = useQueue.getState()
   const taken = jobs.flatMap((j) => (j.tool === job.tool && j.output ? [j.output.name] : []))
   run.summary.done++
@@ -118,7 +118,11 @@ function finishJob(run: Run, job: Job, { blob, ext, note }: RunnerResult) {
     status: 'done',
     progress: 100,
     note,
-    output: { blob, name: outputName(job.file.name, ext, taken), url: URL.createObjectURL(blob) },
+    output: {
+      blob,
+      name: outputName(base ? `${base}.${ext}` : job.file.name, ext, taken),
+      url: URL.createObjectURL(blob),
+    },
   })
 }
 

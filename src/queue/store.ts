@@ -23,6 +23,8 @@ interface QueueState {
   /** Moves files waiting in the PDF hub into the PDF tool that was opened. */
   claimFromHub: (tool: ToolId) => void
   updateJob: (id: string, patch: Partial<Omit<Job, 'id'>>) => void
+  /** Puts the tool's files in this order. Ids it doesn't name go last. */
+  reorderJobs: (tool: ToolId, ids: string[]) => void
   removeJob: (id: string) => void
   clearTool: (tool: ToolId) => void
 }
@@ -90,6 +92,14 @@ export const useQueue = create<QueueState>()((set, get) => ({
         return { ...j, ...patch }
       }),
     }))
+  },
+
+  reorderJobs(tool, ids) {
+    const place = (job: Job) => (ids.includes(job.id) ? ids.indexOf(job.id) : ids.length)
+    set((s) => {
+      const sorted = s.jobs.filter((j) => j.tool === tool).sort((a, b) => place(a) - place(b))
+      return { jobs: s.jobs.map((j) => (j.tool === tool ? sorted.shift()! : j)) }
+    })
   },
 
   removeJob(id) {

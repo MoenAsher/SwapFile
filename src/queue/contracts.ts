@@ -5,6 +5,8 @@ export interface RunnerResult {
   blob: Blob
   /** New extension without the dot, e.g. "jpg". */
   ext: string
+  /** The result's name without extension, when the source's own would mislead. */
+  base?: string
   note?: string
 }
 

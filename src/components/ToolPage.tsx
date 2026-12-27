@@ -31,6 +31,23 @@ import { ZipButton } from './ZipButton'
 
 type Output = NonNullable<Job['output']>
 
+/** For a tool that works on all its files at once, through `features/pdf/task.ts`. */
+export interface Combine {
+  /** The main button, such as "Merge 3 PDFs". */
+  label: string
+  /** False while something is missing, which the page itself explains. */
+  ready: boolean
+  /** Calls startTask. */
+  start: () => void
+  running: boolean
+  progress: number | null
+  startedAt?: number
+  /** TaskResults. */
+  results: ReactNode
+  /** Drops the task: called when files are added or removed, since the result no longer fits. */
+  clear: () => void
+}
+
 interface Props {
   tool: ToolId
   /** The batch's settings groups. Without them, a tool with outputs offers its formats. */
@@ -41,6 +58,12 @@ interface Props {
    */
   createRunner?: (jobs: Job[]) => Runner | Promise<Runner | undefined>
   concurrency?: number
+  /** Instead of createRunner. */
+  combine?: Combine
+  /** Works on one file: picking another takes its place. */
+  single?: boolean
+  /** Shown in place of the file rows, for a tool that lists its files or pages in its own way. */
+  list?: ReactNode
   /**
    * Asked about files picked while a run is on, since that run would start them unasked. False
    * leaves them out.
@@ -66,6 +89,9 @@ export function ToolPage({
   settings: ownSettings,
   createRunner,
   concurrency,
+  combine,
+  single,
+  list,
   admit,
   customise,
   tags,
@@ -80,8 +106,9 @@ export function ToolPage({
   const allJobs = useQueue((s) => s.jobs)
   const { addDetected, removeJob, clearTool } = useQueue.getState()
   const jobs = allJobs.filter((j) => j.tool === tool)
-  const startedAt = useRuns((s) => s.startedAt[tool])
-  const running = startedAt !== undefined
+  const runStartedAt = useRuns((s) => s.startedAt[tool])
+  const startedAt = combine?.running ? combine.startedAt : runStartedAt
+  const running = combine?.running ?? startedAt !== undefined
   const waiting = jobs.filter((j) => j.status === 'waiting').length
   const failed = jobs.filter((j) => j.status === 'failed').length
   const finished = jobs.flatMap((j) =>
@@ -110,6 +137,13 @@ export function ToolPage({
         ? [{ id: file.name, tool, file, kind, format, status: 'waiting', progress: 0 }]
         : [],
     )
+    let extra = 0
+    if (single && usable.length) {
+      extra = usable.length - 1
+      items = items.filter(({ file }) => !usable.slice(1).some((job) => job.file === file))
+      clearTool(tool)
+    }
+    if (usable.length) combine?.clear()
     let withheld = 0
     const midRun = useRuns.getState().startedAt[tool] !== undefined
     if (admit && midRun && usable.length && !(await admit(usable))) {
@@ -119,6 +153,7 @@ export function ToolPage({
     const { added, rejected } = addDetected(tool, items)
     const parts = notice ? [notice] : []
     if (added) parts.push(`${countFiles(added)} added.`)
+    if (extra) parts.push('This tool takes one file at a time, so only the first was added.')
     if (withheld) parts.push(`${countFiles(withheld)} not added.`)
     if (rejected.length) {
       const alone = files.length === 1
@@ -222,13 +257,21 @@ export function ToolPage({
 
           <div className={showPanel ? styles.columns : undefined}>
             <section className={styles.files} aria-label="Files">
-              <DropZone
-                accept={accept}
-                showAll={accept !== undefined}
-                onFiles={(files) => void add(files)}
-                compact={jobs.length > 0}
-                buttonLabel={jobs.length > 0 ? 'Add more files' : 'Choose files'}
-              />
+              {!combine?.running && (
+                <DropZone
+                  accept={accept}
+                  showAll={accept !== undefined}
+                  onFiles={(files) => void add(files)}
+                  compact={jobs.length > 0}
+                  buttonLabel={
+                    jobs.length === 0
+                      ? 'Choose files'
+                      : single
+                        ? 'Choose another file'
+                        : 'Add more files'
+                  }
+                />
+              )}
               {def.help && <p className={styles.help}>{def.help}</p>}
               <p role="status" className={styles.message}>
                 {message}
@@ -238,21 +281,29 @@ export function ToolPage({
                 <p className={styles.help}>No files yet.</p>
               ) : (
                 <>
-                  <ul className={styles.list} aria-label="Files to convert">
-                    {jobs.map((job) => (
-                      <FileRow
-                        key={job.id}
-                        job={job}
-                        onRemove={() => (busy(job) ? cancelJob(job.id) : removeJob(job.id))}
-                        note={job.note}
-                        tags={[
-                          ...(tags?.(job) ?? []),
-                          ...(job.settings ? ['Custom settings'] : []),
-                        ]}
-                        actions={rowActions(job)}
-                      />
-                    ))}
-                  </ul>
+                  {list ?? (
+                    <ul className={styles.list} aria-label="Files to convert">
+                      {jobs.map((job) => (
+                        <FileRow
+                          key={job.id}
+                          job={job}
+                          plain={combine !== undefined}
+                          onRemove={() => {
+                            combine?.clear()
+                            if (busy(job)) cancelJob(job.id)
+                            else removeJob(job.id)
+                          }}
+                          note={job.note}
+                          tags={[
+                            ...(tags?.(job) ?? []),
+                            ...(job.settings ? ['Custom settings'] : []),
+                          ]}
+                          actions={rowActions(job)}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                  {combine?.results}
                   {finished.length >= 2 && <ZipButton tool={tool} files={finished} />}
                   {/* Counts for screen readers while a run is on; the toast reports the end. */}
                   <p aria-live="polite" className="visuallyHidden">
@@ -265,6 +316,7 @@ export function ToolPage({
                     className={`textButton ${styles.clear}`}
                     onClick={() => {
                       silence(tool)
+                      combine?.clear()
                       clearTool(tool)
                       setMessage('List cleared.')
                     }}
@@ -286,7 +338,7 @@ export function ToolPage({
 
       {jobs.length > 0 && (
         <Taskbar runningSince={startedAt} status={status}>
-          {!createRunner ? (
+          {!createRunner && !combine ? (
             <>
               <p className={styles.note}>Converting isn't switched on in this build yet.</p>
               <button type="button" className="start-button" disabled>
@@ -295,13 +347,18 @@ export function ToolPage({
             </>
           ) : running ? (
             <>
-              <button ref={mainButton} type="button" className="button" onClick={() => stop(tool)}>
+              <button
+                ref={mainButton}
+                type="button"
+                className="button"
+                onClick={combine?.clear ?? (() => stop(tool))}
+              >
                 <X size={20} strokeWidth={1.5} aria-hidden />
                 Cancel
               </button>
               <div className={styles.overall}>
                 <SegmentedProgress
-                  value={overallProgress(jobs, startedAt)}
+                  value={combine ? combine.progress : overallProgress(jobs, startedAt ?? 0)}
                   label="Overall progress"
                 />
               </div>
@@ -311,9 +368,14 @@ export function ToolPage({
               ref={mainButton}
               type="button"
               className="start-button"
-              onClick={() => void convert()}
+              disabled={combine && !combine.ready}
+              onClick={combine?.start ?? (() => void convert())}
             >
-              {waiting ? `Convert ${countFiles(waiting)}` : 'Convert again'}
+              {combine
+                ? combine.label
+                : waiting
+                  ? `Convert ${countFiles(waiting)}`
+                  : 'Convert again'}
             </button>
           )}
           {settings && !wide && (

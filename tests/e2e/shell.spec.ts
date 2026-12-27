@@ -45,7 +45,8 @@ const settled = (page: Page) =>
       document
         .getAnimations()
         .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-        .map((a) => a.finished),
+        // One that is dropped halfway, such as a closing sheet's, is over as well.
+        .map((a) => a.finished.catch(() => {})),
     ),
   )
 
