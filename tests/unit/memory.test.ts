@@ -92,6 +92,17 @@ describe('expectedOutputBytes', () => {
     expect(expectedOutputBytes(1e9, probe, audio('wav'))).toBe(19.2e6)
   })
 
+  it('takes the size of sound from the preset and the options', () => {
+    const size = (format: AudioSettings['format'], changes: Partial<AudioSettings>) =>
+      expectedOutputBytes(1e9, probe, { ...audio(format), ...changes })
+    expect(size('mp3', { preset: 'high' })).toBe(4e6)
+    expect(size('mp3', { preset: 'voice' })).toBe(1.2e6)
+    expect(size('mp3', { preset: 'voice', audioBitrate: 128 })).toBe(1.6e6)
+    expect(size('wav', { preset: 'voice' })).toBe(19.2e6)
+    expect(size('wav', { channels: 1, sampleRate: 44100 })).toBe(8.82e6)
+    expect(size('flac', { channels: 1 })).toBe(4.8e6)
+  })
+
   it('never exceeds twice the input', () => {
     expect(expectedOutputBytes(1000, probe, audio('wav'))).toBe(2000)
     expect(expectedOutputBytes(1000, probe, video({ format: 'gif' }))).toBe(2000)

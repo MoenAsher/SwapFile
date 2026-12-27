@@ -55,7 +55,13 @@ const EXPECTED: Record<string, ProbeResult> = {
     video: picture(0, 'h264', 640, 360, 29.97),
     audio: null,
   },
-  'cover-art': { container: 'mp3', duration: 1.04, video: null, audio: sound(0, 'mp3', 2) },
+  'cover-art': {
+    container: 'mp3',
+    duration: 1.04,
+    video: null,
+    audio: sound(0, 'mp3', 2),
+    cover: { index: 1, codec: 'mjpeg' },
+  },
   // Stored as 640x360 with a quarter turn.
   rotated: {
     container: MOV,
@@ -125,6 +131,7 @@ describe('parseFfprobe', () => {
         interlaced: true,
       },
       audio: { index: 2, codec: 'aac', sampleRate: 48000, channels: null },
+      cover: { index: 0, codec: 'mjpeg' },
     })
   })
 

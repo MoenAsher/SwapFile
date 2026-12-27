@@ -4,8 +4,8 @@ import { ConversionError } from '../../lib/errors'
 import type { EngineMode, EngineStatus } from './types'
 
 export const NOT_DOWNLOADED =
-  "The video engine couldn't be downloaded. Check your connection and try again."
-export const NOT_STARTED = "The video engine couldn't start. Reload the page and try again."
+  "The engine couldn't be downloaded. Check your connection and try again."
+export const NOT_STARTED = "The engine couldn't start. Reload the page and try again."
 
 const MT_START_LIMIT = 15_000
 /** There is nothing to fall back to, so this one is only there to end a hang. */
@@ -66,7 +66,7 @@ export function createLoader(deps: LoaderDeps) {
   let pending: Promise<LoadedCore> | null = null
   let singleThread = false
 
-  const disposed = () => new DOMException('The video engine was closed.', 'AbortError')
+  const disposed = () => new DOMException('The engine was closed.', 'AbortError')
 
   function setStatus(next: EngineStatus) {
     status = next
