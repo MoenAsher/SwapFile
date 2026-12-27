@@ -27,6 +27,7 @@ export function Layout() {
       <a className={styles.skip} href="#main">
         Skip to content
       </a>
+      <InstallHint />
       <header className={styles.header}>
         <Link to="/" className={styles.name}>
           {APP_NAME}
@@ -49,7 +50,6 @@ export function Layout() {
         <p>Your files stay on this device. Nothing is uploaded.</p>
         <Link to="/about">How it works</Link>
       </footer>
-      <InstallHint />
       <ToastHost />
       {unfinished && (
         <Suspense>
