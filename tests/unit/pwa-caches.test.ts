@@ -25,6 +25,11 @@ it('counts an engine as cached only when all of it is', () => {
   expect(hasEngine('ffmpeg-mt', urls.slice(1))).toBe(false)
   expect(hasEngine('ffmpeg-st', urls)).toBe(false)
   expect(hasEngine('heic', ['https://example.com/assets/heic-to-abc.js'])).toBe(true)
-  // Its fonts and character maps alone can't draw a page.
-  expect(hasEngine('pdf', [`https://example.com${PDFJS_ASSETS}cmaps/78-H.bcmap`])).toBe(false)
+  // The viewer needs its script and every font and character map.
+  const data = __PDFJS_FILES__.map((file) => `https://example.com${PDFJS_ASSETS}${file}`)
+  const script = 'https://example.com/assets/pdf.worker.min-abc.mjs'
+  expect(data.length).toBeGreaterThan(180)
+  expect(hasEngine('pdf', data)).toBe(false)
+  expect(hasEngine('pdf', [script, ...data.slice(1)])).toBe(false)
+  expect(hasEngine('pdf', [script, ...data])).toBe(true)
 })

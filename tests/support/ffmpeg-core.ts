@@ -5,7 +5,7 @@ import type { BrowserContext } from '@playwright/test'
 import { ffmpegCore } from '../../src/config'
 
 const CACHE = 'node_modules/.cache/ffmpeg-core'
-const cachePath = (url: string) => join(CACHE, new URL(url).pathname)
+export const cachePath = (url: string) => join(CACHE, new URL(url).pathname)
 
 function coreFiles() {
   return (['mt', 'st'] as const).flatMap((mode) => {

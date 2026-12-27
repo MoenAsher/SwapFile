@@ -5,7 +5,7 @@ import { extname, join } from 'node:path'
 import type { BrowserContext } from '@playwright/test'
 import { ffmpegCore } from '../../src/config'
 import { ENGINE_CACHE, isEngineAsset } from '../../src/pwa/caches'
-import { serveCore } from '../support/ffmpeg-core'
+import { cachePath } from '../support/ffmpeg-core'
 import { expect, test as base, type Page } from '../support/test'
 
 const TYPES: Record<string, string> = {
@@ -62,12 +62,21 @@ function nextRelease(files: Map<string, Buffer>): Map<string, Buffer> {
   )
 }
 
-/** A host of the test's own, so that it can be stopped, and given another release. */
+const CDN = 'https://cdn.jsdelivr.net'
+
+/**
+ * A host of the test's own, so that it can be stopped, and given another release. It stands in for
+ * the CDN as well: once a service worker is in charge, WebKit no longer lets a test do that.
+ */
 async function startHost() {
-  let files = new Map(built())
+  let files = new Map<string, Buffer>()
   const sockets = new Set<Socket>()
   const server = createServer((request, response) => {
     let path = new URL(request.url ?? '/', 'http://host').pathname
+    if (path.startsWith('/cdn/')) {
+      response.setHeader('Content-Type', TYPES[extname(path)]!)
+      return response.end(readFileSync(cachePath(CDN + path.slice('/cdn'.length))))
+    }
     if (path === '/index.html') return response.writeHead(307, { Location: '/' }).end()
     // Single-page application: what isn't there gets the page.
     if (!files.has(path)) path = '/index.html'
@@ -82,8 +91,17 @@ async function startHost() {
     socket.on('close', () => sockets.delete(socket))
   })
   await new Promise<void>((resolve) => server.listen(0, resolve))
+  const url = `http://localhost:${(server.address() as AddressInfo).port}`
+  files = new Map(
+    built().map(([path, body]) => [
+      path,
+      path.endsWith('.js') ? Buffer.from(body.toString().replaceAll(CDN, `${url}/cdn`)) : body,
+    ]),
+  )
   return {
-    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    url,
+    /** Where this build looks for a file of the core. */
+    core: (file: string) => ffmpegCore('mt').baseUrl.replace(CDN, `${url}/cdn`) + file,
     release: () => void (files = nextRelease(files)),
     async stop() {
       if (!server.listening) return
@@ -96,13 +114,8 @@ async function startHost() {
 type Host = Awaited<ReturnType<typeof startHost>>
 
 const test = base.extend<{ host: Host }>({
-  host: async ({ context }, provide) => {
+  host: async ({}, provide) => {
     const host = await startHost()
-    await serveCore(context)
-    context.on(
-      'console',
-      (m) => /CACHE|Cache/.test(m.text()) && console.log(Date.now() % 1000000, m.text()),
-    )
     await provide(host)
     await host.stop()
   },
@@ -113,9 +126,8 @@ test.beforeEach(({}, info) => {
   test.skip(info.project.name === 'no-isolation', 'The tests bring their own host and headers.')
 })
 
-/** Takes the network away altogether: no host, and no stand-in for the CDN. */
+/** Takes the network away altogether. */
 async function goOffline(context: BrowserContext, host: Host) {
-  await context.unrouteAll({ behavior: 'wait' })
   await host.stop()
   await context.setOffline(true)
 }
@@ -177,7 +189,7 @@ test('every page opens and a picture converts without a network', async ({
 }) => {
   const errors: string[] = []
   // Video and Sound fetch their engine as they open, which can't work before it was ever stored.
-  const expected = ffmpegCore('mt').baseUrl
+  const expected = host.core('')
   page.on('console', (message) => {
     if (message.type() === 'error' && !message.location().url.startsWith(expected))
       errors.push(message.text())
@@ -222,14 +234,53 @@ test('what has converted once converts again without a network', async ({
   await merge(page)
 })
 
+test('a PDF that needs a font it never used before is drawn without a network', async ({
+  page,
+  context,
+  host,
+}) => {
+  test.setTimeout(240_000)
+  const convert = async (name: string) => {
+    await choose(page, file(name))
+    await button(page, 'Convert 1 file').click()
+    await expect(button(page, /^Save /)).toBeVisible(SLOW)
+  }
+  await install(page, host, '/pdf/to-images')
+  await convert('alpha.pdf')
+  // About is what tells people that it's ready.
+  await expect(async () => {
+    await page.goto(`${host.url}/about`)
+    await expect(page.getByText('Showing and converting PDF pagesOn this device')).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass(SLOW)
+
+  await goOffline(context, host)
+  await page.goto(`${host.url}/pdf/to-images`)
+  await convert('chinese.pdf')
+  const saving = page.waitForEvent('download')
+  await button(page, /^Save /).click()
+  const picture = readFileSync(await (await saving).path()).toString('base64')
+  const dark = await page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    const canvas = new OffscreenCanvas(image.width, image.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height)
+    return pixels.filter((value, i) => i % 4 === 0 && value < 100).length
+  }, picture)
+  expect(dark).toBeGreaterThan(100)
+})
+
 test('cleared and damaged engine files are downloaded again', async ({ page, host }) => {
   test.setTimeout(240_000)
   const downloads: string[] = []
-  page.on('request', (r) => r.url().startsWith('https://cdn.') && downloads.push(r.url()))
+  page.on('request', (r) => r.url().startsWith(host.core('')) && downloads.push(r.url()))
   await install(page, host, '/video')
   await convertClip(page)
   const core = ffmpegCore('mt')
-  const wasm = core.baseUrl + core.wasm.file
+  const wasm = host.core(core.wasm.file)
   expect((await engineFiles(page))[wasm]).toBe(core.wasm.bytes)
 
   await page.reload()

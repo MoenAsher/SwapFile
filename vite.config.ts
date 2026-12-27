@@ -52,14 +52,16 @@ const PDFJS_FILES = [
   ['wasm', /^(LICENSE_(?!.*QUICKJS)|(jbig2|openjpeg|qcms_bg)\.wasm$)/],
 ] as const
 
+const pdfjsRoot = 'node_modules/pdfjs-dist'
+const pdfjsFiles = PDFJS_FILES.flatMap(([dir, wanted]) =>
+  readdirSync(join(pdfjsRoot, dir))
+    .filter((name) => wanted.test(name))
+    .map((name) => `${dir}/${name}`),
+)
+
 /** Serves them from our own origin, under /assets so that they get its long cache time. */
 function pdfjsAssets(): Plugin {
-  const root = 'node_modules/pdfjs-dist'
-  const files = PDFJS_FILES.flatMap(([dir, wanted]) =>
-    readdirSync(join(root, dir))
-      .filter((name) => wanted.test(name))
-      .map((name) => `${dir}/${name}`),
-  )
+  const [root, files] = [pdfjsRoot, pdfjsFiles]
   return {
     name: 'pdfjs-assets',
     configureServer(server) {
@@ -138,7 +140,11 @@ const pwa = VitePWA({
 })
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit()) },
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __APP_COMMIT__: JSON.stringify(commit()),
+    __PDFJS_FILES__: JSON.stringify(pdfjsFiles.filter((file) => !file.includes('LICENSE'))),
+  },
   plugins: [react(), cloudflareHeaders(), pdfjsAssets(), pwa],
   worker: { format: 'es' },
   // jSquash finds its .wasm files relative to its own modules, so it can't be pre-bundled.

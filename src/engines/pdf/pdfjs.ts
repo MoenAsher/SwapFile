@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { PDFJS_ASSETS } from '../../config'
 import { ConversionError, UNREADABLE } from '../../lib/errors'
+import type { WorkerMessage } from '../../pwa/messages'
 import { ENCRYPTED } from './types'
 
 // A file of our own build, so the worker comes from our origin. Each open PDF gets its own worker,
@@ -94,8 +95,22 @@ export function toPdfError(error: unknown, signal?: AbortSignal): Error {
   return new ConversionError(UNREADABLE, `${name}: ${message}`)
 }
 
+let kept = false
+/**
+ * Has the service worker keep everything pdf.js may ever need, about 3 MB, the first time a PDF is
+ * opened. A font missing offline would leave a page blank without an error.
+ */
+async function keepData() {
+  if (kept || !('serviceWorker' in navigator)) return
+  kept = true
+  const { active } = await navigator.serviceWorker.ready
+  const urls = __PDFJS_FILES__.map((file) => location.origin + PDFJS_ASSETS + file)
+  active?.postMessage({ type: 'keep-engines', urls } satisfies WorkerMessage)
+}
+
 /** Close it with `doc.loadingTask.destroy()`, which also stops its worker. */
 export async function openPdf(file: Blob, signal: AbortSignal): Promise<PDFDocumentProxy> {
+  void keepData()
   let task: ReturnType<typeof getDocument> | undefined
   try {
     const data = new Uint8Array(await abortable(file.arrayBuffer(), signal))

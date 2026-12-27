@@ -13,11 +13,13 @@ interface Props {
 export function EngineWindow({ status, kind }: Props) {
   const [showLog, setShowLog] = useState(false)
   const titleId = useId()
-  // Only the first start is worth a window. One after a cancel would push the list about.
-  const [started, setStarted] = useState(false)
-  if (status.state === 'ready' && !started) setStarted(true)
+  // Starting only shows as the end of a download. Alone it is over in a moment, and a window that
+  // comes and goes moves the buttons below it under a finger.
+  const [downloading, setDownloading] = useState(false)
+  if (status.state === 'downloading' && !downloading) setDownloading(true)
+  if (status.state === 'ready' && downloading) setDownloading(false)
   if (status.state === 'idle' || status.state === 'ready') return null
-  if (started && status.state === 'starting') return null
+  if (status.state === 'starting' && !downloading) return null
 
   return (
     <section className={`window ${styles.engine}`} aria-labelledby={titleId}>

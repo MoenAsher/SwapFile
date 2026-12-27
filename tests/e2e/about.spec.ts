@@ -81,6 +81,17 @@ test('About says which mode video runs in, and why when slow', async ({ page }, 
   ).toBeVisible()
 })
 
+test('About says that safer mode slows re-encodes', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone', 'Only Safari has safer mode.')
+  await page.goto('/about')
+  const slower = page.getByText('Fast mode, but re-encodes run in Slow mode')
+  await expect(slower).toHaveCount(0)
+  await page.getByRole('checkbox', { name: /^Use safer mode/ }).check()
+  await expect(slower).toBeVisible()
+  await page.reload()
+  await expect(slower).toBeVisible()
+})
+
 /** What Chrome sends when the app can be installed. */
 const offer = (page: Page) =>
   page.evaluate(() => {

@@ -3,7 +3,7 @@ import { MessageDialog } from '../../components/MessageDialog'
 import { showToast } from '../../components/toasts'
 import { expectedMode } from '../../engines/ffmpeg/mode'
 import { SaferModeCheckbox } from '../../features/media/SaferModeCheckbox'
-import { isWebKit } from '../../features/media/saferMode'
+import { isWebKit, useSaferMode } from '../../features/media/saferMode'
 import type { EngineId } from '../../pwa/caches'
 import { cachedEngines, clearEngines } from '../../pwa/engines'
 import styles from '../About.module.css'
@@ -16,8 +16,11 @@ const ENGINES: Record<EngineId, string> = {
   pdf: 'Showing and converting PDF pages',
 }
 
-function mode(): string {
-  if (expectedMode() === 'mt') return 'Fast mode: video converts on several processor cores.'
+function mode(safer: boolean): string {
+  if (expectedMode() === 'mt')
+    return safer
+      ? 'Fast mode, but re-encodes run in Slow mode, on one processor core, because safer mode is on.'
+      : 'Fast mode: video converts on several processor cores.'
   const why = crossOriginIsolated
     ? "they didn't start on this device before"
     : "this browser hasn't allowed it for this page"
@@ -28,6 +31,7 @@ function mode(): string {
 export function Engines() {
   const [cached, setCached] = useState<Set<EngineId>>()
   const [asking, setAsking] = useState(false)
+  const safer = useSaferMode()
   const button = useRef<HTMLButtonElement>(null)
   const asked = useRef(false)
 
@@ -66,7 +70,7 @@ export function Engines() {
           </li>
         ))}
       </ul>
-      <p>{mode()}</p>
+      <p>{mode(safer)}</p>
       {isWebKit() && (
         <>
           <h3>Video in Safari</h3>

@@ -37,5 +37,8 @@ export const isEngineAsset = (path: string) =>
 export function hasEngine(id: EngineId, cached: string[]): boolean {
   if (id === 'ffmpeg-mt' || id === 'ffmpeg-st')
     return CORE_URLS[id].every((url) => cached.includes(url))
-  return cached.some((url) => ASSETS[id].test(new URL(url).pathname))
+  const paths = new Set(cached.map((url) => new URL(url).pathname))
+  // Without its fonts and character maps, pdf.js can draw a page with nothing on it.
+  if (id === 'pdf' && !__PDFJS_FILES__.every((file) => paths.has(PDFJS_ASSETS + file))) return false
+  return [...paths].some((path) => ASSETS[id].test(path))
 }
