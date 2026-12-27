@@ -40,7 +40,7 @@ function warningFor(jobs: Job[], settingsFor: SettingsFor): Warning | null {
   const fast = settings.kind !== 'video' || settings.preset === 'fast'
   return {
     files: tooLarge.map((job) => job.file),
-    message: tooLargeMessage(largest.file.size, { mobile, fast }),
+    message: tooLargeMessage(largest.file.size, { mobile, fast, kind: largest.kind }),
     largest: tooLarge.length > 1 ? largest.file.name : undefined,
   }
 }

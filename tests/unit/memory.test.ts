@@ -40,7 +40,7 @@ describe('checkMemory', () => {
 
 describe('tooLargeMessage', () => {
   it('names the size and suggests Fast on a phone', () => {
-    expect(tooLargeMessage(2.8e9, { mobile: true, fast: false })).toBe(
+    expect(tooLargeMessage(2.8e9, { mobile: true, fast: false, kind: 'video' })).toBe(
       "This 2.8 GB clip may be too large for your phone's browser. Try 'Fast, keep quality', or convert on a computer.",
     )
   })
@@ -52,8 +52,14 @@ describe('tooLargeMessage', () => {
     [false, false, `${start} this browser. Try 'Fast, keep quality'.`],
     [false, true, `${start} this browser.`],
   ])('mobile %s, fast %s', (mobile, fast, text) => {
-    expect(tooLargeMessage(2.8e9, { mobile, fast })).toBe(text)
+    expect(tooLargeMessage(2.8e9, { mobile, fast, kind: 'video' })).toBe(text)
   })
+})
+
+it('calls a sound a file, not a clip', () => {
+  expect(tooLargeMessage(2.8e9, { mobile: false, fast: true, kind: 'audio' })).toBe(
+    'This 2.8 GB file may be too large for this browser.',
+  )
 })
 
 describe('expectedOutputBytes', () => {

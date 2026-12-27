@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFfmpegEngine, OUT_OF_MEMORY } from '../../src/engines/ffmpeg/client'
+import { createFfmpegEngine, OUT_OF_MEMORY, STALLED } from '../../src/engines/ffmpeg/client'
 import { NOT_DOWNLOADED, type FFmpegCore, type LoaderDeps } from '../../src/engines/ffmpeg/loader'
 import type { EngineStatus } from '../../src/engines/ffmpeg/types'
 import { ConversionError, UNREADABLE } from '../../src/lib/errors'
+import { startRun } from '../../src/queue/scheduler'
+import { useQueue } from '../../src/queue/store'
 
 vi.mock('../../src/config', () => ({
   FFMPEG_CORE_VERSION: 'test',
@@ -21,6 +23,10 @@ vi.mock('../../src/config', () => ({
     }
   },
 }))
+
+// These need a page.
+vi.mock('../../src/lib/wakelock', () => ({ holdWakeLock: () => () => {} }))
+vi.mock('../../src/lib/unload', () => ({ warnOnUnload: () => () => {} }))
 
 const JSON_OUTPUT = JSON.stringify({
   format: { format_name: 'mpegts', duration: '10' },
@@ -407,15 +413,64 @@ describe('running', () => {
     expect(world.cores).toHaveLength(2)
   })
 
-  it('gives up on a command that says nothing for too long', async () => {
+  const turns = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('skips a file after three minutes of silence, and converts the next one', async () => {
     const { engine, world } = setup()
     world.exec = hang
     await engine.load()
+    const names = ['stuck.mts', 'next.mts']
+    useQueue.setState({ jobs: [] })
+    useQueue.getState().addDetected(
+      'video',
+      names.map((name) => ({
+        file: new File(['x'], name),
+        detected: { kind: 'video', format: 'mts' },
+      })),
+    )
+    const jobs = () => useQueue.getState().jobs
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const batch = startRun('video', async (job, ctx) => ({
+      blob: await engine.run({ file: job.file, args: ['/out/output.mp4'], duration: 10 }, ctx),
+      ext: 'mp4',
+    }))
+    while (!world.commands.length) await turns()
+
+    // Each sign of life starts the three minutes again.
+    await vi.advanceTimersByTimeAsync(170_000)
+    world.cores[0]!.log('frame=1')
+    await vi.advanceTimersByTimeAsync(170_000)
+    world.cores[0]!.emit('progress', { time: 1e6, progress: 0.1 })
+    await vi.advanceTimersByTimeAsync(179_999)
+    expect(jobs()[0]!.status).toBe('converting')
+    expect(world.cores[0]!.terminated).toBe(false)
+
+    world.exec = succeed
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await batch).toEqual({ done: 1, failed: 1, cancelled: 0 })
+    expect(jobs().map((j) => [j.status, j.error?.message])).toEqual([
+      ['failed', STALLED],
+      ['done', undefined],
+    ])
+    expect(jobs()[0]!.error!.log).toContain('frame=1')
+    expect(world.cores.map((c) => c.terminated)).toEqual([true, false])
+    useQueue.setState({ jobs: [] })
+  })
+
+  it.each(['mount', 'read'] as const)('does not wait for ever for a %s', async (call) => {
+    const { engine, world } = setup()
+    await engine.load()
+    let reached = false
+    world.cores[0]![call] = () => {
+      reached = true
+      return new Promise<never>(() => {})
+    }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const failed = failureOf(run(engine))
-    while (!world.commands.length) await new Promise((resolve) => setImmediate(resolve))
+    while (!reached) await turns()
     await vi.advanceTimersByTimeAsync(180_000)
-    expect((await failed).message).toBe(OUT_OF_MEMORY)
+    expect((await failed).message).toBe(STALLED)
+    expect(world.cores[0]!.terminated).toBe(true)
   })
 
   it('cancels at once, and still answers the probe queued behind', async () => {

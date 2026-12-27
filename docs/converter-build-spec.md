@@ -225,6 +225,8 @@ tests/
 - Estimate need ≈ input size (with WORKERFS) or 2× (without) plus the expected output.
 - Soft limits: **1.2 GB on iOS/Android**, **2 GB desktop** per ffmpeg job (`navigator.deviceMemory` used when present).
 - Above the limit: a warning before starting ("This 2.8 GB clip may be too large for your phone's browser. Try 'Fast — keep quality', or convert on a computer.") with "Try anyway".
+- The warning says "clip" for a video and "file" for a sound.
+- An ffmpeg job with no log line or progress for 3 minutes is stuck: stop the engine, mark the row failed with "This file stopped responding and was skipped.", load the engine again for the next file, and go on with the batch.
 - On a crash / OOM (worker error or `RuntimeError: memory access out of bounds`), mark the row failed with that same plain message and reset the engine.
 
 ---

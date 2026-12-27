@@ -9,6 +9,7 @@ import { OUTPUT_MIME, type FfmpegEngine, type ProbeResult } from './types'
 
 /** The page swaps this for a message that knows how big the file is. */
 export const OUT_OF_MEMORY = 'This file needs more memory than the browser has.'
+export const STALLED = 'This file stopped responding and was skipped.'
 
 const LOG_LINES = 40
 /** ffmpeg logs as it goes, so this long without a word means it is stuck. */
@@ -16,7 +17,7 @@ const SILENCE_LIMIT = { ffprobe: 60_000, exec: 180_000 }
 const MEMORY_LOG =
   /Out of memory|Cannot allocate memory|malloc of size \d+ failed|Cannot enlarge memory|memory access out of bounds|Aborted\(OOM/
 const CRASH =
-  /RuntimeError|memory|\bOOM\b|allocation failed|RangeError|Aborted\(|crashed|worker failed|stopped responding/i
+  /RuntimeError|memory|\bOOM\b|allocation failed|RangeError|Aborted\(|crashed|worker failed/i
 
 const aborted = () => new DOMException('The conversion was cancelled.', 'AbortError')
 
@@ -47,6 +48,21 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
       return value
     }
 
+    const stalled = () => new ConversionError(STALLED, log.join('\n'))
+
+    /** For work that says nothing as it goes: opening the input and reading the output. */
+    async function timed<T>(work: Promise<T>): Promise<T> {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const dead = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(stalled()), SILENCE_LIMIT.exec)
+      })
+      try {
+        return await step(Promise.race([work, dead]))
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
     async function command(
       ffmpeg: FFmpegCore,
       kind: 'exec' | 'ffprobe',
@@ -59,7 +75,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
       const dead = new Promise<never>((_resolve, reject) => (fail = reject))
       const arm = () => {
         clearTimeout(timer)
-        timer = setTimeout(() => fail(new Error('ffmpeg stopped responding.')), SILENCE_LIMIT[kind])
+        timer = setTimeout(() => fail(stalled()), SILENCE_LIMIT[kind])
       }
       const onLog = ({ type, message }: { type: string; message: string }) => {
         arm()
@@ -105,7 +121,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
       const { ffmpeg } = core
       let release: (() => Promise<unknown>) | undefined
       try {
-        const input = await step(openInput(ffmpeg, file))
+        const input = await timed(openInput(ffmpeg, file))
         mounts = input.mounted
         release = input.release
         return await body(ffmpeg)
@@ -116,7 +132,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
           throw aborted()
         }
         if (error instanceof ConversionError) {
-          if (error.message === OUT_OF_MEMORY) loader.reset()
+          if (error.message === OUT_OF_MEMORY || error.message === STALLED) loader.reset()
           throw error
         }
         loader.reset()
@@ -128,7 +144,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
       }
     }
 
-    return { step, command, failure, withInput, log }
+    return { timed, command, failure, withInput, log }
   }
 
   /** Runs calls one at a time. A cancelled call rejects at once, wherever it is. */
@@ -209,7 +225,7 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
                 progress.time,
               )
               if (code !== 0) throw job.failure()
-              return await job.step(readOutput(ffmpeg, path, type))
+              return await job.timed(readOutput(ffmpeg, path, type))
             } finally {
               // After a cancel the core is about to be stopped, output and all.
               if (!signal.aborted) void ffmpeg.deleteFile(path).catch(() => {})

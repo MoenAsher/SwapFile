@@ -200,7 +200,10 @@ async function playsOrSays(page: Page, name: string): Promise<boolean> {
     })
   }
   await expect.poll(started).not.toBe('not yet')
-  return (await started()) === 'plays'
+  if ((await started()) === 'plays') return true
+  // The message takes the player's place.
+  await expect(player).toHaveCount(0)
+  return false
 }
 
 test('a finished file plays in its row, or says that it cannot', async ({ page }, info) => {

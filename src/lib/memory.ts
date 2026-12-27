@@ -1,6 +1,7 @@
 import { outputDuration, scaledShortSide, videoPathFor } from '../engines/ffmpeg/buildFfmpegArgs'
 import { audioPresetFor, presetFor } from '../engines/ffmpeg/presets'
 import type { AudioSettings, ConvertSettings, ProbeResult } from '../engines/ffmpeg/types'
+import type { FileKind } from './detect'
 import { formatBytes } from './filenames'
 
 const MOBILE_LIMIT = 1.2e9
@@ -35,13 +36,14 @@ export function checkMemory(check: MemoryCheck): MemoryVerdict {
 /** The §7.4 warning. Leaves out the "Fast" advice when that is already the choice. */
 export function tooLargeMessage(
   inputBytes: number,
-  options: { mobile: boolean; fast: boolean },
+  options: { mobile: boolean; fast: boolean; kind: FileKind },
 ): string {
-  const { mobile, fast } = options
+  const { mobile, fast, kind } = options
+  const what = kind === 'video' ? 'clip' : 'file'
   const where = mobile ? "your phone's browser" : 'this browser'
   const tryFast = fast ? '' : ` Try '${presetFor('fast').label}'${mobile ? ', or' : '.'}`
   const elsewhere = !mobile ? '' : fast ? ' Convert on a computer.' : ' convert on a computer.'
-  return `This ${formatBytes(inputBytes)} clip may be too large for ${where}.${tryFast}${elsewhere}`
+  return `This ${formatBytes(inputBytes)} ${what} may be too large for ${where}.${tryFast}${elsewhere}`
 }
 
 function soundBytes(probe: ProbeResult, settings: AudioSettings, seconds: number): number {

@@ -88,7 +88,7 @@ export const mediaRunner: MediaRunner =
       if (error.message !== OUT_OF_MEMORY) throw error
       const fast = settings.kind !== 'video' || settings.preset === 'fast'
       throw new ConversionError(
-        tooLargeMessage(job.file.size, { mobile: isMobile(), fast }),
+        tooLargeMessage(job.file.size, { mobile: isMobile(), fast, kind: job.kind }),
         error.log,
       )
     }
