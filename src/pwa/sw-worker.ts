@@ -2,6 +2,8 @@
 // globals here, so that unit tests can run it with stand-ins.
 import { PDFJS_ASSETS } from '../config'
 import { CORE_URLS, ENGINE_CACHE, isEngineAsset, SHELL_PREFIX } from './caches'
+import { SHARE_PATH } from './messages'
+import { receiveShare } from './share-receive'
 
 /** One entry of the list the build fills in. A null revision means the name holds a hash. */
 export interface Listed {
@@ -13,6 +15,8 @@ export interface WorkerDeps {
   caches: Pick<CacheStorage, 'open' | 'keys' | 'has' | 'delete'>
   fetch(request: Request | string, init?: RequestInit): Promise<Response>
   origin: string
+  /** Keeps shared files until the app takes them. */
+  store(files: File[]): Promise<void>
 }
 
 /** Put in a shell once it has been in charge, to tell it from one that only ever waited. */
@@ -35,7 +39,7 @@ const isHtml = (response: Response) =>
 const storable = (path: string, response: Response) =>
   response.status === 200 && !response.redirected && (path === '/' || !isHtml(response))
 
-export function createWorker(files: Listed[], { caches, fetch, origin }: WorkerDeps) {
+export function createWorker(files: Listed[], { caches, fetch, origin, store }: WorkerDeps) {
   const shellName = SHELL_PREFIX + hash(JSON.stringify(files))
   const listed = new Set(files.map((file) => file.url))
   const cores = Object.values(CORE_URLS).flat()
@@ -158,11 +162,13 @@ export function createWorker(files: Listed[], { caches, fetch, origin }: WorkerD
     request: Request,
     later: (work: Promise<unknown>) => void,
   ): Promise<Response> | null {
-    // Shared files arrive as a POST, which isn't handled here.
-    if (request.method !== 'GET') return null
     const url = new URL(request.url)
     if (url.origin !== origin) return null
     const path = url.pathname
+    // Shared files. The host must never get them, so this is answered here whatever happens.
+    if (request.method === 'POST' && path === SHARE_PATH)
+      return receiveShare(request, origin, store)
+    if (request.method !== 'GET') return null
     if (request.mode === 'navigate') {
       // A file opened by its own address, such as a licence, is not a page of the app.
       const isFile = path !== '/index.html' && path.slice(path.lastIndexOf('/')).includes('.')

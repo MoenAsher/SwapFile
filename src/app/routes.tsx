@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import { Home } from '../pages/Home'
 import { NotFound } from '../pages/NotFound'
 import { PDF_TOOLS, TOOLS } from '../features/tools'
+import { SHARE_PATH } from '../pwa/messages'
 import { Layout } from './Layout'
 
 // Each tool is its own chunk, so engines added to a tool never reach Home.
@@ -12,6 +13,7 @@ const AudioPage = lazy(() => import('../features/audio/AudioPage'))
 const PdfHub = lazy(() => import('../features/pdf/PdfHub'))
 const PdfToolPage = lazy(() => import('../features/pdf/PdfToolPage'))
 const About = lazy(() => import('../pages/About'))
+const Share = lazy(() => import('../pages/Share'))
 
 export function AppRoutes() {
   return (
@@ -26,6 +28,7 @@ export function AppRoutes() {
           <Route key={id} path={TOOLS[id].path} element={<PdfToolPage key={id} tool={id} />} />
         ))}
         <Route path="/about" element={<About />} />
+        <Route path={SHARE_PATH} element={<Share />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
