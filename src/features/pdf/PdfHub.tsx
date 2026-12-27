@@ -6,7 +6,7 @@ import { useQueue } from '../../queue/store'
 import type { PdfToolId } from '../../queue/types'
 import { TOOLS } from '../tools'
 import styles from './PdfHub.module.css'
-import { clearTask, useTasks } from './task'
+import { makeRoom } from './waiting'
 
 const GROUPS: [heading: string, tools: PdfToolId[]][] = [
   ['Pages', ['pdf/merge', 'pdf/split', 'pdf/organize']],
@@ -19,14 +19,6 @@ export default function PdfHub() {
   const jobs = useQueue((s) => s.jobs)
   const waiting = jobs.filter((j) => j.tool === 'pdf')
   const status = useRef<HTMLParagraphElement>(null)
-
-  /** Organize works on one file, so the waiting one takes the place of the last one. */
-  function pick(id: PdfToolId) {
-    if (id !== 'pdf/organize' || !waiting.length) return
-    if (useTasks.getState()[id]?.status === 'running') return
-    clearTask(id)
-    useQueue.getState().clearTool(id)
-  }
 
   return (
     <AppWindow title={TOOLS.pdf.heading} onClose={() => void navigate('/')}>
@@ -63,7 +55,7 @@ export default function PdfHub() {
             <ul className={styles.list}>
               {tools.map((id) => (
                 <li key={id}>
-                  <Link to={TOOLS[id].path} onClick={() => pick(id)}>
+                  <Link to={TOOLS[id].path} onClick={() => makeRoom(id)}>
                     <span className={styles.label}>{TOOLS[id].label}</span>
                     <span className={styles.description}>{TOOLS[id].description}</span>
                     {waiting.length > 0 && !TOOLS[id].kinds.includes('pdf') && (

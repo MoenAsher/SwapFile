@@ -1,7 +1,7 @@
 import { lazy, useEffect, type ComponentType } from 'react'
-import { useQueue } from '../../queue/store'
 import type { PdfToolId } from '../../queue/types'
 import { usePdfEngines } from './engine'
+import { claimWaiting } from './waiting'
 
 const PAGES: Record<PdfToolId, ComponentType> = {
   'pdf/merge': lazy(() => import('./pages/MergePage')),
@@ -16,7 +16,7 @@ const PAGES: Record<PdfToolId, ComponentType> = {
 
 export default function PdfToolPage({ tool }: { tool: PdfToolId }) {
   usePdfEngines()
-  useEffect(() => useQueue.getState().claimFromHub(tool), [tool])
+  useEffect(() => claimWaiting(tool), [tool])
   const Page = PAGES[tool]
   return <Page />
 }

@@ -46,8 +46,17 @@ Fabrice Bellard.
 | `zustand` 5.1.1                                                          | MIT        | 2019 Paul Henschel                                                |
 | `lucide-react` 1.96.0                                                    | ISC        | 2026 Lucide Icons and Contributors, 2013-present Cole Bemis (MIT) |
 
-Installed for the PDF tools, which aren't built yet: `pdf-lib` 1.17.1 (MIT, 2019 Andrew Dillon) and
-`pdfjs-dist` 6.5.438 (Apache-2.0, Mozilla Foundation).
+## PDF tools
+
+- **`pdf-lib` 1.17.1:** MIT, Copyright (c) 2019 Andrew Dillon. It contains `@pdf-lib/standard-fonts`,
+  `@pdf-lib/upng` (MIT), `pako` (MIT and Zlib) and `tslib` (0BSD).
+- **`pdfjs-dist` 6.5.438:** Apache-2.0, Mozilla Foundation. Its data files are served from
+  `assets/pdfjs-6.5.438/`, with their licences beside them:
+  - character maps: BSD-3-Clause, Adobe Systems Incorporated
+  - standard fonts: Foxit (BSD-3-Clause, PDFium Authors) and Liberation
+    (GPL-2.0 with Red Hat's font exceptions, Red Hat, Inc.)
+  - image decoders: OpenJPEG (BSD-2-Clause), JBIG2 from PDFium (BSD-3-Clause) and QCMS (MIT)
+  - colour profile: CC0 1.0
 
 ## Fonts
 

@@ -8,6 +8,7 @@ import styles from '../forms/forms.module.css'
 import { usePageCount } from '../forms/usePageCount'
 import { clearTask, startTask, useTask } from '../task'
 import { TaskResults } from '../TaskResults'
+import { StillWaiting } from '../waiting'
 
 const TOOL = 'pdf/split'
 const WAYS = [
@@ -76,21 +77,25 @@ export default function SplitPage() {
       single
       settings={<Settings pages={pages} />}
       notices={
-        file &&
-        (count?.problem ? (
-          <p role="alert" className={styles.problem}>
-            {file.name}: {count.problem}
-          </p>
-        ) : (
+        file && (
           <>
-            <p className={styles.hint}>
-              {pages === undefined
-                ? 'Counting pages…'
-                : `This PDF has ${pages} ${pages === 1 ? 'page' : 'pages'}.`}
-            </p>
-            {checked && !checked.ok && <p className={styles.problem}>{needed}</p>}
+            <StillWaiting />
+            {count?.problem ? (
+              <p role="alert" className={styles.problem}>
+                {file.name}: {count.problem}
+              </p>
+            ) : (
+              <>
+                <p className={styles.hint}>
+                  {pages === undefined
+                    ? 'Counting pages…'
+                    : `This PDF has ${pages} ${pages === 1 ? 'page' : 'pages'}.`}
+                </p>
+                {checked && !checked.ok && <p className={styles.problem}>{needed}</p>}
+              </>
+            )}
           </>
-        ))
+        )
       }
       combine={{
         ...task,

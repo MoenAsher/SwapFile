@@ -338,14 +338,7 @@ export function ToolPage({
 
       {jobs.length > 0 && (
         <Taskbar runningSince={startedAt} status={status}>
-          {!createRunner && !combine ? (
-            <>
-              <p className={styles.note}>Converting isn't switched on in this build yet.</p>
-              <button type="button" className="start-button" disabled>
-                Convert {countFiles(jobs.length)}
-              </button>
-            </>
-          ) : running ? (
+          {running ? (
             <>
               <button
                 ref={mainButton}

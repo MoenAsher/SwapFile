@@ -200,8 +200,6 @@ test('Light never grows a PDF, and Strong shrinks a scan', async ({ page }) => {
   await inSettings(page, async () => {
     await radio(page, 'Strong').check()
     await expect(radio(page, '150 dpi')).toBeChecked()
-    // At 150 dpi Safari's JPEGs of this noisy scan come out bigger than the original.
-    await radio(page, '96 dpi').check()
   })
   await expect(page.getByText(`Strong: ${TEXT_LOST}.`)).toBeVisible()
   await button(page, 'Convert 1 file').click()

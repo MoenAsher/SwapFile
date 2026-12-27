@@ -27,11 +27,12 @@ runs it on your device.
   Titles and artists are kept, and so is cover art in MP3 and M4A.
 - **Pictures:** HEIC, JPG, PNG, WebP, AVIF, GIF, BMP and SVG to JPG, PNG, WebP or AVIF, with resize
   and quality.
+- **PDF:** merge, split, reorder, turn and delete pages, pictures to PDF, PDF to JPG or PNG,
+  compress, page numbers and watermark. Password-protected PDFs aren't supported. A filled-in form
+  keeps its answers when merged, split or reordered, but its fields become plain text.
 - **Privacy:** location is always removed from converted pictures and from the tags of videos
   and sounds.
 - **Batches:** settings for the whole batch or for one file, and one zip with all the results.
-
-PDF tools are planned. Their pages exist but don't convert anything yet.
 
 Very large clips can run out of memory on a phone, and the app warns before it tries one.
 

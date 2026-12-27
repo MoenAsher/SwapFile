@@ -198,7 +198,7 @@ test('finished pictures and every settings group have no accessibility faults', 
     await expect(page.getByRole('group', { name: group, exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Longest side' }).selectOption('custom')
   // Let the sheet finish sliding before colours are measured.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await settled(page)
   expect(await faults(page, 'settings')).toEqual([])
 })
 

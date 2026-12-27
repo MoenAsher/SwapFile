@@ -10,6 +10,7 @@ import { useQueue } from '../../../queue/store'
 import { loadPdfEditor, loadPdfViewer } from '../engine'
 import { clearTask, startTask, useTask } from '../task'
 import { TaskResults } from '../TaskResults'
+import { StillWaiting } from '../waiting'
 import styles from '../TaskResults.module.css'
 
 const TOOL = 'pdf/organize'
@@ -50,19 +51,12 @@ function useOpened(file: File | undefined): Opened | undefined {
 }
 
 export default function OrganizePage() {
-  const jobs = useQueue((s) => s.jobs)
-  const [job, ...extras] = jobs.filter((j) => j.tool === TOOL)
+  const job = useQueue((s) => s.jobs).find((j) => j.tool === TOOL)
   const file = job?.file
   const opened = useOpened(file)
   const view = opened && 'view' in opened ? opened.view : undefined
   const task = useTask(TOOL)
-  const waiting = jobs.filter((j) => j.tool === 'pdf').length
   const grid = useRef<HTMLDivElement>(null)
-
-  // The hub hands over every PDF it holds. Only the first is opened, and the rest go back.
-  useEffect(() => {
-    extras.forEach((extra) => useQueue.getState().updateJob(extra.id, { tool: 'pdf' }))
-  }, [extras])
 
   const original = useMemo(
     () =>
@@ -97,15 +91,7 @@ export default function OrganizePage() {
     <ToolPage
       tool={TOOL}
       single
-      notices={
-        job &&
-        waiting > 0 && (
-          <p>
-            {waiting === 1 ? '1 other PDF is' : `${waiting} other PDFs are`} still waiting in PDF
-            tools.
-          </p>
-        )
-      }
+      notices={job && <StillWaiting />}
       combine={{
         ...task,
         label: 'Organize PDF',
