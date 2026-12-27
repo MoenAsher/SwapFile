@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // The service worker. Our own code: the build only fills in the list of files.
 import type { WorkerMessage } from './messages'
+import { putSharedFiles } from './sharedFiles'
 import { createWorker, type Listed } from './sw-worker'
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Listed[] }
@@ -9,6 +10,7 @@ const worker = createWorker(self.__WB_MANIFEST, {
   caches: self.caches,
   fetch: (request, init) => self.fetch(request, init),
   origin: self.location.origin,
+  store: putSharedFiles,
 })
 
 self.addEventListener('install', (event) => event.waitUntil(worker.install()))
