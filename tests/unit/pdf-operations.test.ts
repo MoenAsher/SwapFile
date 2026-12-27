@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
-import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib'
+import {
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFString,
+  StandardFonts,
+  type PDFContext,
+  type PDFObject,
+  type PDFRef,
+} from 'pdf-lib'
 import { getDocument, OPS, Util } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import piexif from 'piexifjs'
 import { describe, expect, it, vi } from 'vitest'
@@ -247,6 +258,211 @@ describe('a filled-in form', () => {
   })
 })
 
+const saved = async (doc: PDFDocument, name: string) =>
+  new File([(await doc.save({ updateFieldAppearances: false })) as Uint8Array<ArrayBuffer>], name)
+
+describe('what a field shows is what gets drawn', () => {
+  /** A one-field form on A4, its field at 60,680 to 360,712. */
+  async function form() {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([595, 842])
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    const field = doc.getForm().createTextField('name')
+    field.addToPage(page, { x: 60, y: 680, width: 300, height: 32 })
+    const widget = field.acroField.getWidgets()[0]!
+    await doc.flush()
+    /** An appearance of our own making, as other programs write them. */
+    const appearance = (content: string, entries: Record<string, number[]>) =>
+      widget.setNormalAppearance(
+        doc.context.register(
+          doc.context.stream(content, {
+            Type: 'XObject',
+            Subtype: 'Form',
+            Resources: { Font: { F0: font.ref } },
+            ...entries,
+          }),
+        ),
+      )
+    return { doc, field, widget, appearance }
+  }
+
+  const merged = async (doc: PDFDocument) =>
+    (await textsOf((await perform('merge', [[await saved(doc, 'form.pdf')]])).blob))[0]!.runs
+
+  it('redraws a stale appearance when the form says NeedAppearances', async () => {
+    const { doc, field } = await form()
+    field.updateAppearances(await doc.embedFont(StandardFonts.Helvetica))
+    field.acroField.dict.set(PDFName.of('V'), PDFString.of('Jane Doe'))
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    const [run] = await merged(doc)
+    expect(run?.str).toBe('Jane Doe')
+    expect(run!.x).toBeGreaterThanOrEqual(60)
+    expect(run!.x).toBeLessThan(70)
+    expect(run!.y).toBeGreaterThan(130)
+    expect(run!.y).toBeLessThan(162)
+  })
+
+  it('keeps the stored appearance when the value has letters outside the font', async () => {
+    const { doc, field, appearance } = await form()
+    appearance('BT /F0 12 Tf 2 10 Td (stored) Tj ET', { BBox: [0, 0, 300, 32] })
+    field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('你'))
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    expect((await merged(doc)).map((r) => r.str)).toEqual(['stored'])
+  })
+
+  const at = (runs: Awaited<ReturnType<typeof merged>>) =>
+    runs.map((r) => [r.str, ...[r.x, r.y, r.dx, r.dy].map((n) => Math.round(n) + 0)])
+
+  it('maps a BBox that is not at the origin onto the Rect', async () => {
+    const { doc, appearance } = await form()
+    appearance('BT /F0 24 Tf 70 690 Td (Jane Doe) Tj ET', { BBox: [60, 680, 360, 712] })
+    expect(at(await merged(doc))).toEqual([['Jane Doe', 70, 842 - 690, 1, 0]])
+  })
+
+  it('takes a Rect with its corners the wrong way round, and scales to it', async () => {
+    const { doc, widget, appearance } = await form()
+    appearance('BT /F0 12 Tf 10 5 Td (half) Tj ET', { BBox: [0, 0, 150, 16] })
+    widget.dict.set(PDFName.of('Rect'), doc.context.obj([360, 712, 60, 680]))
+    expect(at(await merged(doc))).toEqual([['half', 80, 842 - 690, 1, 0]])
+  })
+
+  it('turns a rotated widget by its Matrix', async () => {
+    const { doc, widget, appearance } = await form()
+    // Reading upwards in a tall box.
+    widget.dict.set(PDFName.of('Rect'), doc.context.obj([60, 400, 92, 700]))
+    appearance('BT /F0 12 Tf 10 8 Td (up) Tj ET', {
+      BBox: [0, 0, 300, 32],
+      Matrix: [0, 1, -1, 0, 0, 0],
+    })
+    expect(at(await merged(doc))).toEqual([['up', 92 - 8, 842 - 410, 0, -1]])
+  })
+})
+
+describe('pages that share one list of resources', () => {
+  /** Noise, so that it can be found in a file and can't be squeezed. */
+  const noise = (seed: number) =>
+    Uint8Array.from({ length: 40_000 }, (_, i) => (Math.imul(i + seed, 2654435761) >>> 13) & 255)
+  const image = (context: PDFContext, seed: number) =>
+    context.register(
+      context.stream(noise(seed), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: 200,
+        Height: 200,
+        ColorSpace: 'DeviceGray',
+        BitsPerComponent: 8,
+      }),
+    )
+  const holds = async (blob: Blob, seed: number) =>
+    (await latin1(blob)).includes(Buffer.from(noise(seed)).toString('latin1'))
+
+  /**
+   * Page 1 draws image A, a form without resources that draws image C, a form that was handed
+   * the whole shared list, and a tiling pattern. Page 2 draws image B.
+   */
+  async function shared(firstContent?: (context: PDFContext) => PDFRef) {
+    const doc = await PDFDocument.create()
+    const { context } = doc
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    const resources = context.obj({})
+    const list = context.register(resources)
+    const form = (content: string, extra: Record<string, PDFObject> = {}) =>
+      context.register(
+        context.stream(content, {
+          Type: 'XObject',
+          Subtype: 'Form',
+          BBox: [0, 0, 200, 200],
+          ...extra,
+        }),
+      )
+    const pattern = context.register(
+      context.stream('1 0 0 rg 0 0 5 5 re f', {
+        PatternType: 1,
+        PaintType: 1,
+        TilingType: 1,
+        BBox: [0, 0, 10, 10],
+        XStep: 10,
+        YStep: 10,
+        Resources: {},
+      }),
+    )
+    resources.set(
+      PDFName.of('XObject'),
+      context.obj({
+        A: image(context, 1),
+        B: image(context, 2),
+        C: image(context, 3),
+        Bare: form('q 20 0 0 20 0 0 cm /C Do Q'),
+        Handed: form('BT /F 12 Tf 20 20 Td (inside) Tj ET', { Resources: list }),
+      }),
+    )
+    resources.set(PDFName.of('Font'), context.obj({ F: font.ref }))
+    resources.set(PDFName.of('Pattern'), context.obj({ P: pattern }))
+    const one =
+      'BT /F 12 Tf 20 180 Td (one) Tj ET q 50 0 0 50 50 50 cm /A Do Q /Bare Do /Handed Do ' +
+      '/Pattern cs /P scn 120 120 40 40 re f'
+    const contents = [
+      firstContent?.(context) ?? context.register(context.stream(one)),
+      context.register(
+        context.stream('BT /F 12 Tf 20 180 Td (two) Tj ET q 50 0 0 50 0 0 cm /B Do Q'),
+      ),
+    ]
+    for (const content of contents) {
+      const page = doc.addPage([200, 200])
+      page.node.set(PDFName.of('Resources'), list)
+      page.node.set(PDFName.of('Contents'), content)
+    }
+    return saved(doc, 'shared.pdf')
+  }
+
+  /** What the page draws, and its words. */
+  const drawn = (blob: Blob) =>
+    withPdf(blob, async (pdf) => {
+      const page = await pdf.getPage(1)
+      const { items } = await page.getTextContent()
+      return {
+        ops: (await page.getOperatorList()).fnArray,
+        words: items.map((i) => ('str' in i ? i.str : '')),
+      }
+    })
+
+  it.each([
+    ['organize', (f: File) => perform('organize', [f, [{ page: 1, turn: 0 }]])],
+    [
+      'split',
+      async (f: File) => (await perform('split', [f, { by: 'ranges', ranges: [[1, 1]] }]))[0]!,
+    ],
+  ])('%s leaves a left-out page’s picture behind', async (_name, keepFirst) => {
+    const file = await shared()
+    const { blob } = await keepFirst(file)
+    expect(await holds(file, 2)).toBe(true)
+    expect(await holds(blob, 2)).toBe(false)
+    expect(await holds(blob, 1)).toBe(true)
+    expect(await holds(blob, 3)).toBe(true)
+    expect(blob.size).toBeLessThan(file.size - 35_000)
+    expect(await drawn(blob)).toEqual(await drawn(file))
+  })
+
+  it('gives the other page only its own', async () => {
+    const { blob } = await perform('organize', [await shared(), [{ page: 2, turn: 0 }]])
+    expect([await holds(blob, 1), await holds(blob, 2), await holds(blob, 3)]).toEqual([
+      false,
+      true,
+      false,
+    ])
+  })
+
+  it('keeps everything for a page whose content cannot be read', async () => {
+    const file = await shared((context) =>
+      context.register(context.stream('not deflated', { Filter: 'FlateDecode' })),
+    )
+    const { blob } = await perform('organize', [file, [{ page: 1, turn: 0 }]])
+    expect(await holds(blob, 2)).toBe(true)
+    const resources = (await load(blob)).getPage(0).node.Resources()!
+    expect((resources.lookup(PDFName.of('XObject')) as PDFDict).keys()).toHaveLength(5)
+  })
+})
+
 /** Where the picture on the first page is drawn, in points from the bottom left. */
 const pictureOn = (blob: Blob) =>
   withPdf(blob, async (pdf) => {
@@ -268,7 +484,7 @@ const pictureOn = (blob: Blob) =>
   })
 
 /** photo.jpg without its tags: 80x60, lying on its side and saying nothing about it. */
-const plainJpeg = () => readJpeg(bytesOf('photo.jpg')).bare
+const plainJpeg = () => readJpeg(bytesOf('photo.jpg')).bare!
 
 function taggedJpeg(): File {
   const exif = piexif.dump({
@@ -368,9 +584,42 @@ describe('images to PDF', () => {
       perform('fromImages', [[jpg(), fixture('photo.heic')], fit], convert),
     ).rejects.toThrow(`photo.heic: ${UNREADABLE}`)
     const broken = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'broken.jpg')
-    await expect(perform('fromImages', [[broken], fit])).rejects.toThrow(
+    await expect(perform('fromImages', [[broken], fit], convert)).rejects.toThrow(
       `broken.jpg: ${UNREADABLE}`,
     )
+  })
+
+  /** `plainJpeg` with `bytes` put in just before the first `marker`. */
+  function spoiled(marker: number, bytes: number[]): File {
+    const jpeg = plainJpeg()
+    const at = jpeg.findIndex((byte, i) => byte === 0xff && jpeg[i + 1] === marker)
+    return new File(
+      [new Uint8Array([...jpeg.subarray(0, at), ...bytes, ...jpeg.subarray(at)])],
+      'odd.jpg',
+    )
+  }
+
+  it.each([
+    ['the first table', 0xdb],
+    ['the scan', 0xda],
+  ])('skips stray bytes before %s, as decoders do', async (_where, marker) => {
+    const { blob } = await perform('fromImages', [[spoiled(marker, [0, 0, 0xff, 0, 7])], fit])
+    expect(await latin1(blob)).toContain(Buffer.from(plainJpeg()).toString('latin1'))
+  })
+
+  it('has a JPG it cannot follow converted, and never writes one without its picture', async () => {
+    // A segment that claims to run past the end of the file.
+    const file = spoiled(0xda, [0xff, 0xe3, 0xff, 0xff])
+    expect(readJpeg(new Uint8Array(await file.arrayBuffer())).bare).toBeNull()
+    const convert = vi.fn<Tools['convert']>(async () => ({
+      ok: true,
+      blob: new Blob([plainJpeg()]),
+    }))
+    await perform('fromImages', [[file], fit], convert)
+    expect(convert.mock.calls).toEqual([[0, 'jpg']])
+    await expect(
+      perform('fromImages', [[file], fit], async () => ({ ok: true, blob: file })),
+    ).rejects.toThrow(`odd.jpg: ${UNREADABLE}`)
   })
 
   it('reads orientation', () => {

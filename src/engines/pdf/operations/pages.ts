@@ -1,39 +1,14 @@
 // Operations that move pages from one document into another.
-import { degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
+import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 import { ConversionError } from '../../../lib/errors'
 import { rangeLabel, type PageRange } from '../../../lib/pageRanges'
 import type { PagePlan, PdfPart, PdfResult, SplitMode } from '../types'
+import { flattenForm } from './forms'
 import { breathe, named, openPdf, savePdf } from './load'
+import { narrowResources } from './resources'
 import type { Tools } from './run'
 
 const name = (key: string) => PDFName.of(key)
-
-/**
- * A copied page doesn't bring the form that owns its fields, so what is filled in is drawn onto
- * the page itself.
- */
-async function flattened(file: File, doc: PDFDocument): Promise<PDFDocument> {
-  if (!doc.catalog.has(name('AcroForm'))) return doc
-  try {
-    const form = doc.getForm()
-    const blank = doc.context.register(
-      doc.context.stream('', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 0, 0] }),
-    )
-    for (const field of form.getFields())
-      for (const widget of field.acroField.getWidgets()) {
-        // Flattening would otherwise show fields that are hidden on screen (flags 2 and 32).
-        const flags = widget.dict.lookup(name('F'))
-        if (flags instanceof PDFNumber && flags.asNumber() & (2 | 32))
-          widget.setNormalAppearance(blank)
-      }
-    form.flatten()
-    await doc.flush()
-    return doc
-  } catch {
-    // A form pdf-lib can't draw: its fields are copied as they are, appearances and all.
-    return openPdf(file)
-  }
-}
 
 /**
  * Cuts the references from a page to other pages. A copy would take those pages along, so that a
@@ -58,9 +33,15 @@ function detach(doc: PDFDocument): void {
 }
 
 async function openForCopying(file: File): Promise<PDFDocument> {
-  const doc = await flattened(file, await openPdf(file))
+  const doc = await openPdf(file)
+  await flattenForm(doc)
   detach(doc)
   return doc
+}
+
+/** For when pages get left behind: a kept page brings only what it uses. */
+function narrow(doc: PDFDocument, indices: Iterable<number>): void {
+  for (const i of new Set(indices)) narrowResources(doc.getPage(i))
 }
 
 async function append(to: PDFDocument, from: PDFDocument, indices: number[]) {
@@ -100,6 +81,7 @@ export async function split(
 ): Promise<PdfPart[]> {
   const source = await openForCopying(file)
   const ranges = parts(mode, source.getPageCount())
+  narrow(source, source.getPageIndices())
   const made: PdfPart[] = []
   for (const [i, range] of ranges.entries()) {
     const [from, to] = range
@@ -123,12 +105,10 @@ export async function organize(
   if (!plan.length) throw new ConversionError('Keep at least one page.')
   const source = await openForCopying(file)
   onProgress(30)
+  const indices = plan.map(({ page }) => page - 1)
+  narrow(source, indices)
   const doc = await PDFDocument.create()
-  const pages = await append(
-    doc,
-    source,
-    plan.map(({ page }) => page - 1),
-  )
+  const pages = await append(doc, source, indices)
   for (const [i, page] of pages.entries()) {
     const turned = page.getRotation().angle + (plan[i]?.turn ?? 0)
     page.setRotation(degrees(((turned % 360) + 360) % 360))
