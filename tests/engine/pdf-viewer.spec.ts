@@ -266,6 +266,13 @@ test('pages can be reordered by keyboard alone, turned and deleted', async ({ pa
   // Turned, not drawn again.
   await expect(sheet.locator('canvas[data-first]')).toHaveCount(1)
 
+  // The press at the start of the list moved nothing, so it must not pull the focus back later.
+  await up.press('Enter')
+  const far = page.getByRole('button', { name: 'Turn page 15', exact: true })
+  await far.press('Enter')
+  await expect(page.locator('[data-sheet="15"]')).toHaveAttribute('style', /rotate\(90deg\)/)
+  await expect(far).toBeFocused()
+
   await page.getByRole('button', { name: 'Delete page 2', exact: true }).press('Enter')
   await expect(page.getByRole('listitem')).toHaveCount(49)
   await expect(page.getByRole('button', { name: 'Delete page 3', exact: true })).toBeFocused()
@@ -286,6 +293,44 @@ test('a selection is turned and deleted together, but never every page', async (
   await expect(page.getByRole('button', { name: 'Delete selected' })).toBeDisabled()
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(page.getByText('0 of 48 selected')).toBeVisible()
+})
+
+test('the focus stays in the grid when a button disables or removes itself', async ({ page }) => {
+  await mountGrid(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+
+  await button('Select all').press('Enter')
+  await expect(button('Select all')).toBeFocused()
+  await button('Turn selected').press('Enter')
+  await expect(button('Turn selected')).toBeFocused()
+  await button('Clear').press('Enter')
+  await expect(page.getByText('0 of 50 selected')).toBeVisible()
+  await expect(button('Select all')).toBeFocused()
+})
+
+test('deleting down to one page leaves the focus on it', async ({ page }) => {
+  await mountGrid(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+
+  // All but the first two.
+  await button('Select all').press('Enter')
+  for (const n of [1, 2]) {
+    await page.getByRole('checkbox', { name: `Page ${n}`, exact: true }).uncheck()
+  }
+  await button('Delete selected').press('Enter')
+  await expect(page.getByRole('listitem')).toHaveCount(2)
+  await expect(button('Select all')).toBeFocused()
+
+  // Arriving at either end.
+  await button('Move page 1 down').press('Enter')
+  await expect(button('Move page 1 down')).toBeFocused()
+  await button('Move page 1 up').press('Enter')
+  await expect(button('Move page 1 up')).toBeFocused()
+
+  // The last page can't be deleted, so its delete button can't take the focus.
+  await button('Delete page 1').press('Enter')
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await expect(button('Turn page 2')).toBeFocused()
 })
 
 test('a page can be dragged by its handle', async ({ page }) => {
