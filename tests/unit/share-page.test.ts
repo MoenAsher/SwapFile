@@ -74,6 +74,15 @@ describe('the page for shared files', () => {
     expect(text()).toContain("The shared files couldn't be opened.")
   })
 
+  it('asks to open the app first when the share could not stay on the device', async () => {
+    await open('/share?reopen=1')
+    expect(text()).toContain(
+      'Swapfile needs to be opened once before sharing to it. Open it, then share your files again.',
+    )
+    expect(document.querySelector('a')?.getAttribute('href')).toBe('/')
+    expect(takeSharedFiles).not.toHaveBeenCalled()
+  })
+
   it("shows the worker's reason and leaves the waiting files alone", async () => {
     await open('/share?problem=storage')
     expect(text()).toContain("The shared files couldn't be saved.")

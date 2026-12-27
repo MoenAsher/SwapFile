@@ -1,8 +1,13 @@
 # Security
 
-Swapfile has no server, no accounts and no file upload. Files are read and converted in the browser,
-and the site itself is static files. The converter for video is downloaded from the jsDelivr CDN and
+Swapfile has no accounts and no file upload. Files are read and converted in the browser, and the site
+itself is static files. The converter for video is downloaded from the jsDelivr CDN and
 checked against a pinned SHA-256 hash before it runs.
+
+One small script runs on the host, for `/share` alone. Files shared from Android normally go straight
+to the app on the phone. If the site's data was cleared, that share reaches Cloudflare instead, and
+the script answers at once with a page that says to open the app first. The files may briefly reach
+Cloudflare's edge in that case. The script never reads, logs or stores them.
 
 ## Reporting a problem
 

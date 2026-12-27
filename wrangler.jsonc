@@ -2,8 +2,15 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "swapfile",
   "compatibility_date": "2026-12-27",
+  "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
+    // Everything else is served without running any code.
+    "run_worker_first": ["/share"],
   },
+  // A share that arrives here holds someone's files, so nothing about requests is recorded.
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "logpush": false,
 }

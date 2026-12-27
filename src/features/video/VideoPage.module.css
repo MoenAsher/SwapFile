@@ -4,6 +4,17 @@
   padding: var(--space-3);
 }
 
+/* Room for the longest line, so that a shorter one moves nothing below. */
+.state {
+  min-height: 2lh;
+}
+
+@media (min-width: 30rem) {
+  .state {
+    min-height: 1lh;
+  }
+}
+
 .body button {
   justify-self: start;
   padding-left: 0;

@@ -12,6 +12,9 @@ const PROBLEMS: Record<ShareProblem, string> = {
   unreadable: "The shared files couldn't be read. Try sharing them again.",
   storage: "The shared files couldn't be saved. Your device may be low on storage.",
 }
+/** From worker/index.ts, which gets the share when this device has no service worker to take it. */
+const REOPEN =
+  'Swapfile needs to be opened once before sharing to it. Open it, then share your files again.'
 const NONE = 'There are no shared files waiting.'
 const FAILED = "The shared files couldn't be opened. Add them from Home instead."
 
@@ -19,7 +22,7 @@ export default function Share() {
   const heading = usePage('Shared files')
   const navigate = useNavigate()
   const [query] = useSearchParams()
-  const problem = query.get(SHARE_PROBLEM)
+  const problem = query.has('reopen') ? 'reopen' : query.get(SHARE_PROBLEM)
   const [result, setResult] = useState('')
   const started = useRef(false)
   const open = useRef(false)
@@ -46,9 +49,12 @@ export default function Share() {
     }
   }, [problem, navigate])
 
-  const message = problem
-    ? (PROBLEMS[problem as ShareProblem] ?? NONE)
-    : result || 'Reading the shared files…'
+  const message =
+    problem === 'reopen'
+      ? REOPEN
+      : problem
+        ? (PROBLEMS[problem as ShareProblem] ?? NONE)
+        : result || 'Reading the shared files…'
 
   return (
     <div className={styles.page}>
