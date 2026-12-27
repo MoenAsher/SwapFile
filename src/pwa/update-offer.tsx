@@ -39,6 +39,8 @@ function confirmRestart(onConfirm: () => void) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const close = () => {
+    // Closed before it goes, or the browser doesn't give the focus back.
+    host.querySelector('dialog')?.close()
     root.unmount()
     host.remove()
   }

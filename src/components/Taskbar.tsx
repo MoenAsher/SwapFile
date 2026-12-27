@@ -20,6 +20,7 @@ export function Taskbar({ children, status, runningSince }: TaskbarProps) {
     const measure = () => {
       const clear = Math.max(0, innerHeight - el.getBoundingClientRect().top)
       root.style.setProperty('--taskbar-clear', `${clear}px`)
+      root.style.setProperty('--taskbar-height', `${el.offsetHeight}px`)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
@@ -31,6 +32,7 @@ export function Taskbar({ children, status, runningSince }: TaskbarProps) {
       removeEventListener('scroll', measure)
       removeEventListener('resize', measure)
       root.style.removeProperty('--taskbar-clear')
+      root.style.removeProperty('--taskbar-height')
     }
   }, [])
 
