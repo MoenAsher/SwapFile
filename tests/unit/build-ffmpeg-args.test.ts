@@ -9,6 +9,7 @@ import {
   DEFAULT_VIDEO_SETTINGS,
   type AudioFormat,
   type AudioSettings,
+  type AudioStream,
   type ProbeResult,
   type VideoSettings,
 } from '../../src/engines/ffmpeg/types'
@@ -325,19 +326,166 @@ describe('sound only', () => {
     ['wav', ['-c:a', 'pcm_s16le']],
     ['flac', ['-c:a', 'flac']],
     ['ogg', ['-c:a', 'libopus', '-b:a', '192k']],
-  ])('extracts %s', (format, codec) => {
+  ])('extracts %s from MTS with AC-3', (format, codec) => {
     expect(buildFfmpegArgs(mts, sound(format))).toEqual([
       ...IN,
       ...['-map', '0:1', '-vn'],
       ...codec,
+      ...(format === 'm4a' ? FASTSTART : []),
       ...META,
       `/out/output.${format}`,
     ])
   })
 
-  it('copies AAC into M4A unless a bitrate is set', () => {
-    expect(after(buildFfmpegArgs(phone, sound('m4a')), '-c:a')).toBe('copy')
-    expect(after(buildFfmpegArgs(phone, sound('m4a', { audioBitrate: 128 })), '-b:a')).toBe('128k')
+  const LOSSY = ['mp3', 'm4a', 'ogg'] as const
+  const LOSSLESS = ['wav', 'flac'] as const
+  const ALL = [...LOSSY, ...LOSSLESS]
+  const from = (changes: Partial<AudioStream>, probe: ProbeResult = mts): ProbeResult => ({
+    ...probe,
+    audio: { ...probe.audio!, ...changes },
+  })
+  /** The options for the sound, without what every output has. */
+  const options = (probe: ProbeResult, settings: AudioSettings) => {
+    const args = buildFfmpegArgs(probe, settings)
+    return args.slice(args.indexOf('-c:a'), args.indexOf('-map_metadata')).join(' ')
+  }
+
+  describe.each(LOSSY)('%s options', (format) => {
+    it.each([
+      ['standard', 192, false],
+      ['high', 320, false],
+      ['smaller', 128, false],
+      ['voice', 96, true],
+    ] as const)('preset %s', (preset, kbps, mono) => {
+      const args = options(mts, sound(format, { preset }))
+      expect(args).toContain(`-b:a ${kbps}k`)
+      expect(args.includes('-ac 1')).toBe(mono)
+    })
+
+    it.each([96, 128, 192, 256, 320] as const)('bitrate %s wins over the preset', (rate) => {
+      const args = options(mts, sound(format, { preset: 'voice', audioBitrate: rate }))
+      // Opus takes 256 at most for one channel.
+      expect(args).toContain(`-b:a ${format === 'ogg' ? Math.min(rate, 256) : rate}k`)
+    })
+  })
+
+  it.each(ALL)('sets the channels of %s, over the preset', (format) => {
+    for (const channels of [1, 2] as const) {
+      const args = options(mts, sound(format, { channels, preset: 'voice' }))
+      expect(args).toContain(`-ac ${channels}`)
+      expect(args.match(/-ac /g)).toHaveLength(1)
+    }
+  })
+
+  it.each(LOSSLESS)('ignores the preset and the bitrate for %s', (format) => {
+    const plain = buildFfmpegArgs(mts, sound(format))
+    for (const preset of ['high', 'smaller', 'voice'] as const) {
+      expect(buildFfmpegArgs(mts, sound(format, { preset, audioBitrate: 96 }))).toEqual(plain)
+    }
+  })
+
+  it.each(['mp3', 'm4a', 'wav', 'flac'] as const)('sets the sample rate of %s', (format) => {
+    for (const sampleRate of [44100, 48000] as const) {
+      expect(options(mts, sound(format, { sampleRate }))).toContain(`-ar ${sampleRate}`)
+    }
+  })
+
+  it('ignores 44.1 kHz for OGG', () => {
+    expect(options(mts, sound('ogg', { sampleRate: 44100 }))).not.toContain('-ar')
+    expect(options(mts, sound('ogg', { sampleRate: 48000 }))).toContain('-ar 48000')
+  })
+
+  it.each(ALL)('follows loudnorm to %s with a sample rate', (format) => {
+    const after = (audio: Partial<AudioStream>, changes: Partial<AudioSettings> = {}) =>
+      /-af loudnorm -ar (\d+)/.exec(
+        options(from(audio), sound(format, { normalise: true, ...changes })),
+      )?.[1]
+    const opus = format === 'ogg'
+    expect(after({ sampleRate: 44100 })).toBe(opus ? '48000' : '44100')
+    expect(after({ sampleRate: 48000 })).toBe('48000')
+    expect(after({ sampleRate: null })).toBe('48000')
+    expect(after({ sampleRate: 48000 }, { sampleRate: 44100 })).toBe(opus ? '48000' : '44100')
+    expect(after({ sampleRate: 44100 }, { sampleRate: 48000 })).toBe('48000')
+    const holds96 = format === 'm4a' || format === 'wav' || format === 'flac'
+    expect(after({ sampleRate: 96000 })).toBe(holds96 ? '96000' : '48000')
+  })
+
+  it('gives FLAC fixed blocks after loudnorm', () => {
+    expect(options(mts, sound('flac', { normalise: true }))).toContain('-frame_size 4096')
+    expect(options(mts, sound('flac'))).not.toContain('-frame_size')
+  })
+
+  it('keeps the Opus limits', () => {
+    const ogg = (channels: number | null, changes: Partial<AudioSettings> = {}) =>
+      options(from({ channels }), sound('ogg', { audioBitrate: 320, ...changes }))
+    expect(ogg(1)).toBe('-c:a libopus -b:a 256k')
+    expect(ogg(2)).toBe('-c:a libopus -b:a 320k')
+    expect(ogg(6)).toBe('-c:a libopus -b:a 320k -ac 2')
+    expect(ogg(null)).toBe('-c:a libopus -b:a 320k -ac 2')
+    expect(ogg(6, { channels: 1 })).toBe('-c:a libopus -b:a 256k -ac 1')
+    expect(ogg(1, { channels: 2 })).toBe('-c:a libopus -b:a 320k -ac 2')
+  })
+
+  it('copies AAC into M4A only when nothing asks for a change', () => {
+    expect(options(phone, sound('m4a'))).toBe('-c:a copy -movflags +faststart')
+    expect(options(phone, sound('m4a', { trim: { start: 0.5, end: 1 } }))).toBe(
+      '-c:a copy -movflags +faststart',
+    )
+    const changes: Partial<AudioSettings>[] = [
+      { preset: 'high' },
+      { preset: 'smaller' },
+      { preset: 'voice' },
+      { audioBitrate: 192 },
+      { channels: 2 },
+      { sampleRate: 48000 },
+      { normalise: true },
+    ]
+    for (const change of changes) {
+      expect(options(phone, sound('m4a', change))).toContain('-c:a aac')
+    }
+    expect(options(mts, sound('m4a'))).toContain('-c:a aac')
+  })
+
+  it('trims before the input', () => {
+    const args = buildFfmpegArgs(mts, sound('flac', { trim: { start: 1, end: 2 } }))
+    expect(args.slice(3, 9)).toEqual(['-ss', '1', '-to', '2', '-i', '/in/input'])
+  })
+
+  const song: ProbeResult = {
+    container: 'mp3',
+    duration: 3,
+    video: null,
+    audio: { index: 0, codec: 'mp3', sampleRate: 44100, channels: 2 },
+    cover: { index: 1, codec: 'mjpeg' },
+  }
+  const COVER = ['-map', '0:1', '-c:v', 'copy', '-disposition:v:0', 'attached_pic']
+
+  it.each(['mp3', 'm4a'] as const)('keeps the cover in %s, trimmed or not', (format) => {
+    for (const trim of [undefined, { start: 1, end: 2 }]) {
+      const args = buildFfmpegArgs(song, sound(format, trim && { trim }))
+      expect(args.join(' ')).toContain(`-map 0:0 ${COVER.join(' ')} -c:a`)
+      expect(args).not.toContain('-vn')
+    }
+  })
+
+  it.each(['wav', 'flac', 'ogg'] as const)('drops the cover for %s', (format) => {
+    const args = buildFfmpegArgs(song, sound(format))
+    expect(args).toContain('-vn')
+    expect(args).not.toContain('0:1')
+  })
+
+  it('drops a cover the target cannot hold', () => {
+    const gif = { ...song, cover: { index: 1, codec: 'gif' } }
+    expect(buildFfmpegArgs(gif, sound('m4a'))).toContain('-vn')
+    expect(buildFfmpegArgs(gif, sound('mp3'))).not.toContain('-vn')
+  })
+
+  it.each(ALL)('reads Ogg tags off the stream for %s', (format) => {
+    const ogg = { ...song, container: 'ogg', cover: undefined }
+    const args = buildFfmpegArgs(ogg, sound(format))
+    expect(after(args, '-map_metadata')).toBe('0:s:0')
+    expect(args).toContain('location=')
+    expect(after(buildFfmpegArgs(song, sound(format)), '-map_metadata')).toBe('0')
   })
 
   it('refuses a file without the stream asked for', () => {

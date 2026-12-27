@@ -1,5 +1,5 @@
 import { ConversionError } from '../../lib/errors'
-import { presetFor } from './presets'
+import { audioPresetFor, presetFor } from './presets'
 import {
   INPUT_PATH,
   outputPath,
@@ -8,6 +8,7 @@ import {
   type AudioStream,
   type BuildFfmpegArgs,
   type ConvertSettings,
+  type CoverArt,
   type OutputDuration,
   type ProbeResult,
   type Trim,
@@ -30,13 +31,18 @@ const LOCATION_TAGS = [
   'com.apple.quicktime.location.accuracy.horizontal',
 ]
 
-// `-map_metadata 0` keeps the recording date, which ffmpeg otherwise drops. Ogg keeps its tags on
-// the stream, so location is cleared there as well as on the file.
-const METADATA_ARGS = [
-  '-map_metadata',
-  '0',
-  ...LOCATION_TAGS.flatMap((tag) => ['-metadata', `${tag}=`, '-metadata:s', `${tag}=`]),
-]
+/**
+ * `-map_metadata` keeps the recording date, which ffmpeg otherwise drops. Ogg keeps its tags on the
+ * stream, so from there they are read off the sound, and location is cleared on streams as well as
+ * on the file.
+ */
+function metadataArgs({ container, audio }: ProbeResult): string[] {
+  return [
+    '-map_metadata',
+    container === 'ogg' && audio ? `0:s:${audio.index}` : '0',
+    ...LOCATION_TAGS.flatMap((tag) => ['-metadata', `${tag}=`, '-metadata:s', `${tag}=`]),
+  ]
+}
 
 const isGif = (settings: VideoSettings) => settings.format === 'gif' || settings.preset === 'gif'
 
@@ -80,10 +86,17 @@ export const videoPathFor: VideoPathFor = (probe, settings) => {
   return codec === 'h264' || codec === 'hevc' ? 'copy' : 'encode'
 }
 
-/** libopus refuses some surround layouts (AC-3's 5.1 among them), so those become stereo. */
-function opusArgs(audio: AudioStream, kbps: number): string[] {
-  const downmix = (audio.channels ?? 0) > 2 ? ['-ac', '2'] : []
-  return ['-c:a', 'libopus', '-b:a', `${kbps}k`, ...downmix]
+/**
+ * libopus refuses some surround layouts (AC-3's 5.1 among them), so those become stereo, as does a
+ * layout nobody could count. It also refuses more than 256 kbit/s for each channel.
+ */
+function opusArgs(audio: AudioStream, kbps: number, channels: 1 | 2 | null = null): string[] {
+  const out = channels ?? (audio.channels === 1 ? 1 : 2)
+  const change = channels !== null || audio.channels === null || audio.channels > 2
+  return [
+    ...['-c:a', 'libopus', '-b:a', `${Math.min(kbps, 256 * out)}k`],
+    ...(change ? ['-ac', String(out)] : []),
+  ]
 }
 
 function videoSoundArgs(audio: AudioStream, settings: VideoSettings): string[] {
@@ -158,31 +171,80 @@ function videoArgs(probe: ProbeResult, settings: VideoSettings): string[] {
   ]
 }
 
-function encoderFor(audio: AudioStream, format: AudioFormat, bitrate: number | null): string[] {
-  const kbps = bitrate ?? DEFAULT_AUDIO_KBPS
-  switch (format) {
-    case 'mp3':
-      return ['-c:a', 'libmp3lame', '-b:a', `${kbps}k`]
-    case 'm4a':
-      if (audio.codec === 'aac' && bitrate === null) return ['-c:a', 'copy']
-      return ['-c:a', 'aac', '-b:a', `${kbps}k`]
-    case 'wav':
-      return ['-c:a', 'pcm_s16le']
-    case 'flac':
-      return ['-c:a', 'flac']
-    case 'ogg':
-      return opusArgs(audio, kbps)
+/** The sample rates each format's encoder takes. WAV and FLAC take any. */
+const RATES: Partial<Record<AudioFormat, number[]>> = {
+  mp3: [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000],
+  m4a: [7350, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000],
+  ogg: [48000],
+}
+
+/** The pictures each format can carry as a cover. The others carry none. */
+const COVERS: Partial<Record<AudioFormat, string[]>> = {
+  mp3: ['mjpeg', 'png', 'gif', 'bmp', 'tiff'],
+  m4a: ['mjpeg', 'png', 'bmp'],
+}
+
+function coverArgs(cover: CoverArt | undefined, format: AudioFormat): string[] {
+  if (!cover || !COVERS[format]?.includes(cover.codec)) return ['-vn']
+  return ['-map', `0:${cover.index}`, '-c:v', 'copy', '-disposition:v:0', 'attached_pic']
+}
+
+/** The rate to ask for, or null to leave it to ffmpeg. */
+function sampleRateFor(audio: AudioStream, settings: AudioSettings): number | null {
+  const { format, normalise } = settings
+  const holds = (rate: number) => RATES[format]?.includes(rate) ?? true
+  const chosen = settings.sampleRate !== null && holds(settings.sampleRate)
+  if (chosen) return settings.sampleRate
+  // loudnorm hands on 192 kHz, so a rate always has to follow it.
+  if (!normalise) return null
+  return audio.sampleRate !== null && holds(audio.sampleRate) ? audio.sampleRate : 48000
+}
+
+function soundArgs(audio: AudioStream, settings: AudioSettings): string[] {
+  const { format, preset, audioBitrate, sampleRate, normalise } = settings
+  const rate = sampleRateFor(audio, settings)
+  const changes = [
+    ...(normalise ? ['-af', 'loudnorm'] : []),
+    ...(rate === null ? [] : ['-ar', String(rate)]),
+  ]
+  const channels = settings.channels === null ? [] : ['-ac', String(settings.channels)]
+
+  // Lossless: the preset and the bitrate count for nothing.
+  if (format === 'wav') return ['-c:a', 'pcm_s16le', ...channels, ...changes]
+  if (format === 'flac') {
+    // loudnorm can hand a short clip over in one piece, too big a block for FLAC.
+    const blocks = normalise ? ['-frame_size', '4096'] : []
+    return ['-c:a', 'flac', ...channels, ...changes, ...blocks]
   }
+
+  const untouched =
+    preset === 'standard' &&
+    audioBitrate === null &&
+    settings.channels === null &&
+    sampleRate === null &&
+    !normalise
+  if (format === 'm4a' && audio.codec === 'aac' && untouched) return ['-c:a', 'copy']
+
+  const chosen = audioPresetFor(preset)
+  const kbps = audioBitrate ?? chosen.audioBitrate
+  const count = settings.channels ?? chosen.channels
+  if (format === 'ogg') return [...opusArgs(audio, kbps, count), ...changes]
+  return [
+    ...['-c:a', format === 'mp3' ? 'libmp3lame' : 'aac', '-b:a', `${kbps}k`],
+    ...(count === null ? [] : ['-ac', String(count)]),
+    ...changes,
+  ]
 }
 
 function audioArgs(probe: ProbeResult, settings: AudioSettings): string[] {
-  const { audio } = probe
+  const { audio, cover } = probe
   if (!audio) throw new ConversionError('This file has no sound to save.')
   return [
     '-map',
     `0:${audio.index}`,
-    '-vn',
-    ...encoderFor(audio, settings.format, settings.audioBitrate),
+    ...coverArgs(cover, settings.format),
+    ...soundArgs(audio, settings),
+    ...(settings.format === 'm4a' ? ['-movflags', '+faststart'] : []),
   ]
 }
 
@@ -219,7 +281,7 @@ export const buildFfmpegArgs: BuildFfmpegArgs = (probe, settings) => {
     INPUT_PATH,
     ...trim.after,
     ...(settings.kind === 'video' ? videoArgs(probe, settings) : audioArgs(probe, settings)),
-    ...METADATA_ARGS,
+    ...metadataArgs(probe),
     outputPath(extensionFor(settings)),
   ]
 }

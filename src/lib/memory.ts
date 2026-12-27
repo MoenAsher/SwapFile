@@ -1,5 +1,5 @@
 import { outputDuration, scaledShortSide, videoPathFor } from '../engines/ffmpeg/buildFfmpegArgs'
-import { presetFor } from '../engines/ffmpeg/presets'
+import { audioPresetFor, presetFor } from '../engines/ffmpeg/presets'
 import type { AudioSettings, ConvertSettings, ProbeResult } from '../engines/ffmpeg/types'
 import { formatBytes } from './filenames'
 
@@ -45,10 +45,15 @@ export function tooLargeMessage(
 }
 
 function soundBytes(probe: ProbeResult, settings: AudioSettings, seconds: number): number {
-  const { format, audioBitrate } = settings
-  if (format !== 'wav' && format !== 'flac') return ((audioBitrate ?? 192) * 1000 * seconds) / 8
+  const { format } = settings
+  if (format !== 'wav' && format !== 'flac') {
+    const kbps = settings.audioBitrate ?? audioPresetFor(settings.preset).audioBitrate
+    return (kbps * 1000 * seconds) / 8
+  }
   // 16-bit samples; FLAC packs them to roughly half.
-  const pcm = (probe.audio?.sampleRate ?? 48000) * (probe.audio?.channels ?? 2) * 2 * seconds
+  const rate = settings.sampleRate ?? probe.audio?.sampleRate ?? 48000
+  const channels = settings.channels ?? probe.audio?.channels ?? 2
+  const pcm = rate * channels * 2 * seconds
   return format === 'wav' ? pcm : pcm / 2
 }
 

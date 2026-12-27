@@ -8,7 +8,7 @@ import type { Job, ToolId } from '../../queue/types'
 import type { MediaEngineHooks } from './contracts'
 
 // The loader's words, repeated here so that nothing of the engine is imported up front.
-const NOT_LOADED = "The video engine couldn't be downloaded. Check your connection and try again."
+const NOT_LOADED = "The engine couldn't be downloaded. Check your connection and try again."
 
 const useStatus = create<{ status: EngineStatus }>()(() => ({ status: { state: 'idle' } }))
 const publish = (status: EngineStatus) => useStatus.setState({ status })

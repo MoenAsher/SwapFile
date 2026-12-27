@@ -1,4 +1,10 @@
-import { INPUT_PATH, type AudioStream, type ProbeResult, type VideoStream } from './types'
+import {
+  INPUT_PATH,
+  type AudioStream,
+  type CoverArt,
+  type ProbeResult,
+  type VideoStream,
+} from './types'
 
 export const FFPROBE_ARGS = [
   '-v',
@@ -65,6 +71,7 @@ export function parseFfprobe(json: string): ProbeResult | null {
 
   const picture = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
   const sound = streams.find((s) => s.codec_type === 'audio')
+  const attached = streams.find((s) => s.codec_type === 'video' && s.disposition?.attached_pic)
   let video: VideoStream | null = null
   if (picture) {
     const { index, codec_name: codec, width, height, field_order: order } = picture
@@ -93,6 +100,8 @@ export function parseFfprobe(json: string): ProbeResult | null {
     duration: duration === null ? null : round(duration),
     video,
     audio,
+    ...(attached?.index !== undefined &&
+      attached.codec_name && { cover: { index: attached.index, codec: attached.codec_name } }),
   }
 }
 
@@ -119,6 +128,7 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
   let duration: number | null = null
   let video: VideoStream | null = null
   let audio: AudioStream | null = null
+  let cover: CoverArt | undefined
   /** Whether the lines being read describe the video found. */
   let inVideo = false
 
@@ -152,8 +162,12 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
     if (!codec) continue
 
     if (kind === 'Video') {
+      if (rest.includes('(attached pic)')) {
+        cover ??= { index: Number(index), codec }
+        continue
+      }
       const size = /, (\d+)x(\d+)\b/.exec(plain)
-      if (video || !size || rest.includes('(attached pic)')) continue
+      if (video || !size) continue
       inVideo = true
       const fps = / ([\d.]+) fps\b/.exec(plain) ?? / ([\d.]+) tbr\b/.exec(plain)
       video = {
@@ -174,5 +188,5 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
       }
     }
   }
-  return container ? { container, duration, video, audio } : null
+  return container ? { container, duration, video, audio, ...(cover && { cover }) } : null
 }
