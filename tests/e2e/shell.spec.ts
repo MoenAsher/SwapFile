@@ -106,6 +106,52 @@ async function audioOnly(page: Page) {
   await settled(page)
 }
 
+const pdf = (fixture: string, name = `${fixture}.pdf`) => ({
+  name,
+  mimeType: '',
+  buffer: readFileSync(`tests/fixtures/${fixture}.pdf`),
+})
+
+/** The PDF hub with files sent from Home. */
+async function hubWithFiles(page: Page) {
+  await page.goto('/')
+  await choose(page, pdf('alpha', LONG.replace('MTS', 'pdf')), pdf('beta'))
+  await expect(page.getByText('2 PDFs are ready')).toBeVisible()
+}
+
+/** Organize with a page turned and the new PDF made. */
+async function organized(page: Page) {
+  await page.goto('/pdf/organize')
+  await choose(page, pdf('beta', LONG.replace('MTS', 'pdf')))
+  await page.getByRole('button', { name: 'Turn page 1' }).click()
+  await page.getByRole('button', { name: 'Organize PDF' }).click()
+  await expect(page.getByRole('button', { name: /^Save / })).toBeVisible({ timeout: 60_000 })
+  // The toast fades in, and half-faded text would fail the colour check.
+  await settled(page)
+}
+
+async function organizeError(page: Page) {
+  await page.goto('/pdf/organize')
+  await choose(page, pdf('encrypted'))
+  await expect(page.getByRole('alert')).toBeVisible({ timeout: 60_000 })
+}
+
+/** A tool with one finished row and one failed row. */
+async function pdfResults(page: Page, tool: 'to-images' | 'compress') {
+  await page.goto(`/pdf/${tool}`)
+  await choose(page, pdf('alpha', LONG.replace('MTS', 'pdf')), pdf('encrypted'))
+  await page.getByRole('button', { name: 'Convert 2 files' }).click()
+  await expect(page.getByRole('button', { name: /^Save / })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: 'Dismiss: Some files failed' }).click()
+}
+
+/** Compress's settings with Strong chosen, which shows the most. */
+async function strongSettings(page: Page) {
+  await openSettings(page)
+  await page.getByRole('radio', { name: 'Strong' }).check()
+  await settled(page)
+}
+
 /** Axe faults on the page as it stands. */
 async function faults(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -185,6 +231,24 @@ test('Audio with a finished file, Advanced and "Audio only" have no accessibilit
   expect(await faults(page, 'audio only')).toEqual([])
 })
 
+test('the PDF hub and pages with files have no accessibility faults', async ({ page }) => {
+  test.slow()
+  await hubWithFiles(page)
+  expect(await faults(page, 'hub')).toEqual([])
+  await organized(page)
+  expect(await faults(page, 'organized')).toEqual([])
+  await organizeError(page)
+  expect(await faults(page, 'organize error')).toEqual([])
+  for (const tool of ['to-images', 'compress'] as const) {
+    await pdfResults(page, tool)
+    expect(await faults(page, tool)).toEqual([])
+    if (tool === 'compress') await strongSettings(page)
+    else await openSettings(page)
+    await settled(page)
+    expect(await faults(page, `${tool} settings`)).toEqual([])
+  }
+})
+
 /** No sideways scrolling, and nothing to press that is under 48px, in every given size. */
 async function fits(page: Page, where: string) {
   const sizes: [number, number][] = [
@@ -249,6 +313,24 @@ test('Audio and "Audio only" fit at every size', async ({ page }) => {
   await fits(page, 'audio advanced')
   await audioOnly(page)
   await fits(page, 'audio only')
+})
+
+test('the PDF hub and pages with files fit at every size', async ({ page }) => {
+  test.slow()
+  await hubWithFiles(page)
+  await fits(page, 'hub')
+  await organized(page)
+  await fits(page, 'organized')
+  await organizeError(page)
+  await fits(page, 'organize error')
+  for (const tool of ['to-images', 'compress'] as const) {
+    await pdfResults(page, tool)
+    await fits(page, tool)
+    if (tool === 'compress') await strongSettings(page)
+    else await openSettings(page)
+    await settled(page)
+    await fits(page, `${tool} settings`)
+  }
 })
 
 test('Home sends mixed files to the right tools', async ({ page }) => {

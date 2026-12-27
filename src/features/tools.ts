@@ -78,7 +78,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   },
   'pdf/merge': pdfTool('merge', 'Merge PDFs', 'Join several PDFs into one'),
   'pdf/split': pdfTool('split', 'Split PDF', 'Take out pages, or cut a PDF into parts'),
-  'pdf/organize': pdfTool('organize', 'Organize pages', 'Reorder, rotate or delete pages'),
+  'pdf/organize': pdfTool('organize', 'Organize pages', 'Reorder, turn or delete pages'),
   'pdf/from-images': pdfTool('from-images', 'Images to PDF', 'Put pictures into one PDF', {
     kinds: ['image'],
     accept: IMAGES,
