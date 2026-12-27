@@ -1,0 +1,120 @@
+.grid {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.count {
+  flex-basis: 100%;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+
+/* Three 48px controls across at the narrowest. */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--window);
+}
+
+.selected {
+  --ring: var(--title-ink);
+
+  border-color: var(--select);
+  background: var(--select);
+  color: var(--title-ink);
+}
+
+.selected .handle,
+.selected .controls button {
+  color: var(--title-ink);
+}
+
+.dragging {
+  border-style: dashed;
+  border-color: var(--ink-2);
+}
+
+.over {
+  outline: 3px dashed var(--ink);
+  outline-offset: -3px;
+}
+
+.pick {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 12rem);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-2) 0;
+  cursor: pointer;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+}
+
+.name input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--select);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 9rem;
+  margin: 0 auto;
+}
+
+.controls button[aria-disabled='true'],
+.controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.handle {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--ink-2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dragging .handle {
+  cursor: grabbing;
+}
+
+/* The blue tick box would disappear into the blue. */
+.selected .name input {
+  accent-color: var(--title-ink);
+}
