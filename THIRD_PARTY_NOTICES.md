@@ -33,18 +33,18 @@ Fabrice Bellard.
 
 ## Other packages in the build
 
-| Package | Licence | Copyright |
-|---|---|---|
-| `@jsquash/avif` 2.1.1 (contains libavif and libaom, BSD-2-Clause) | Apache-2.0 | 2023 jamsinclair |
-| `@jsquash/webp` 1.5.0 (contains libwebp, BSD-3-Clause, 2010 Google Inc.) | Apache-2.0 | 2023 jamsinclair |
-| `wasm-feature-detect` 1.10.1 | Apache-2.0 | 2017 Google Inc. |
-| `comlink` 4.4.2 | Apache-2.0 | 2017 Google Inc. |
-| `client-zip` 2.6.0 | MIT | 2020 David Junger |
-| `piexifjs` 1.0.6 | MIT | 2014 Hiroaki Matoba |
-| `react`, `react-dom` 18.3.1, `scheduler` 0.23.2 | MIT | Facebook, Inc. and its affiliates |
-| `react-router`, `react-router-dom` 7.18.8 | MIT | 2015-2019 React Training LLC, 2020-2021 Remix Software Inc. |
-| `zustand` 5.1.1 | MIT | 2019 Paul Henschel |
-| `lucide-react` 1.96.0 | ISC | 2026 Lucide Icons and Contributors, 2013-present Cole Bemis (MIT) |
+| Package                                                                  | Licence    | Copyright                                                         |
+| ------------------------------------------------------------------------ | ---------- | ----------------------------------------------------------------- |
+| `@jsquash/avif` 2.1.1 (contains libavif and libaom, BSD-2-Clause)        | Apache-2.0 | 2023 jamsinclair                                                  |
+| `@jsquash/webp` 1.5.0 (contains libwebp, BSD-3-Clause, 2010 Google Inc.) | Apache-2.0 | 2023 jamsinclair                                                  |
+| `wasm-feature-detect` 1.10.1                                             | Apache-2.0 | 2017 Google Inc.                                                  |
+| `comlink` 4.4.2                                                          | Apache-2.0 | 2017 Google Inc.                                                  |
+| `client-zip` 2.6.0                                                       | MIT        | 2020 David Junger                                                 |
+| `piexifjs` 1.0.6                                                         | MIT        | 2014 Hiroaki Matoba                                               |
+| `react`, `react-dom` 18.3.1, `scheduler` 0.23.2                          | MIT        | Facebook, Inc. and its affiliates                                 |
+| `react-router`, `react-router-dom` 7.18.8                                | MIT        | 2015-2019 React Training LLC, 2020-2021 Remix Software Inc.       |
+| `zustand` 5.1.1                                                          | MIT        | 2019 Paul Henschel                                                |
+| `lucide-react` 1.96.0                                                    | ISC        | 2026 Lucide Icons and Contributors, 2013-present Cole Bemis (MIT) |
 
 Installed for the PDF tools, which aren't built yet: `pdf-lib` 1.17.1 (MIT, 2019 Andrew Dillon) and
 `pdfjs-dist` 6.5.438 (Apache-2.0, Mozilla Foundation).

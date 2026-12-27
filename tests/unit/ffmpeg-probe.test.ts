@@ -75,6 +75,12 @@ describe('parseProbeLog', () => {
     expect(parse(name)).toEqual(expected)
   })
 
+  it('reads a rotation the way the browser core writes it', () => {
+    const log = readFileSync(`${DIR}/rotated.log`, 'utf8')
+    const lines = log.replace('displaymatrix:', 'Display Matrix:').split('\n')
+    expect(parseProbeLog(lines)).toEqual(EXPECTED.rotated)
+  })
+
   it('is null when ffmpeg could not open the file', () => {
     expect(parseProbeLog(['input: Invalid data found when processing input'])).toBeNull()
   })

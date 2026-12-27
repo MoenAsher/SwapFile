@@ -136,7 +136,8 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
 
     const stream = /^\s*Stream #0:(\d+)(?:\[\w+\])?(?:\([^)]*\))?: (Video|Audio): (.*)$/.exec(line)
     if (!stream) {
-      const turn = /^\s*displaymatrix: rotation of (-?[\d.]+) degrees/.exec(line)
+      // Older versions write it as one word.
+      const turn = /^\s*display ?matrix: rotation of (-?[\d.]+) degrees/i.exec(line)
       if (turn && video && inVideo) {
         const stored: VideoStream = video
         video = { ...stored, ...shown(stored.width, stored.height, Number(turn[1])) }
