@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { expect, test, type Download, type Page } from '@playwright/test'
+import type { Download } from '@playwright/test'
 import { serveCore } from '../support/ffmpeg-core'
+import { expect, test, type Page } from '../support/test'
 
 const fixture = (name: string) => readFileSync(`tests/fixtures/${name}`)
 const picture = (name: string, source = 'photo.heic') => ({
