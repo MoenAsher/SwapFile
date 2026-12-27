@@ -7,11 +7,14 @@ export { expect, type Page } from '@playwright/test'
 export const test = base.extend<{ crashes: void }>({
   crashes: [
     async ({ context }, use, info) => {
-      context.on('page', (page) =>
+      context.on('page', (page) => {
         page.on('crash', () =>
           info.annotations.push({ type: PAGE_CRASH, description: page.url() }),
-        ),
-      )
+        )
+        // Playwright starts to hold file pickers back a moment after something listens. A press
+        // before that is lost, so it listens from the start.
+        page.on('filechooser', () => {})
+      })
       await use()
     },
     { auto: true },
