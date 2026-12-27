@@ -295,13 +295,17 @@ test('the list stays still while files are looked into', async ({ page }) => {
 
   // Every place "Clear list" has been, frame by frame, and what else has shown.
   await page.evaluate(() => {
-    const seen = { places: new Set<number>(), hints: 0 }
+    const seen = { places: new Set<number>(), engine: new Set<string>(), hints: 0 }
     Object.assign(window, { seen })
     const look = () => {
       const clear = [...document.querySelectorAll('button')].find(
         (b) => b.textContent === 'Clear list',
       )
       if (clear) seen.places.add(Math.round(clear.getBoundingClientRect().top + scrollY))
+      const engine = [...document.querySelectorAll('section')].find(
+        (s) => s.querySelector('h2')?.textContent === 'Video engine',
+      )
+      seen.engine.add(engine?.querySelector('p')?.textContent ?? 'none')
       if (document.body.textContent!.includes('Looks combed')) seen.hints++
       requestAnimationFrame(look)
     }
@@ -309,23 +313,24 @@ test('the list stays still while files are looked into', async ({ page }) => {
   })
   const seen = () =>
     page.evaluate(() => {
-      const { places, hints } = (window as never)['seen'] as {
+      const { places, engine, hints } = (window as never)['seen'] as {
         places: Set<number>
+        engine: Set<string>
         hints: number
       }
-      return { places: places.size, hinted: hints > 0 }
+      return { places: places.size, engine: [...engine], hinted: hints > 0 }
     })
   const whole = (name: string) => clip(name, 'progressive.mts')
   await choose(page, whole('a.mts'), whole('b.mts'), whole('c.mts'))
   await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
-  expect(await seen()).toEqual({ places: 1, hinted: false })
+  expect(await seen()).toEqual({ places: 1, engine: ['Ready'], hinted: false })
 
   // The hint turns up only once a clip proves interlaced, and moves nothing.
   await button(page, 'Clear list').click()
   await choose(page, whole('a.mts'), clip('b.mts'), clip('c.mts'))
   await expect(page.getByText('Looks combed on motion?')).toBeVisible(SLOW)
   await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
-  expect(await seen()).toEqual({ places: 1, hinted: true })
+  expect(await seen()).toEqual({ places: 1, engine: ['Ready'], hinted: true })
 
   // Removed in the same moment it appears, so while it is being looked into.
   await page.evaluate(() => {
@@ -340,7 +345,8 @@ test('the list stays still while files are looked into', async ({ page }) => {
   await choose(page, clip('gone.mts'), clip('kept.mts'))
   await expect(row(page, 'kept.mts')).toContainText('Fast copy', SLOW)
   await expect(rows(page)).toHaveCount(1)
-  expect((await seen()).windows).toBe(0)
+  // The engine wasn't restarted for it.
+  expect((await seen()).engine).toEqual(['Ready'])
 })
 
 test('thumbnails let go of their files without errors', async ({ page }) => {
