@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PDFJS_ASSETS } from '../../src/config'
 import { CORE_URLS, ENGINE_CACHE, SHELL_PREFIX } from '../../src/pwa/caches'
+import { SHARE_FIELD, SHARE_PATH } from '../../src/pwa/messages'
 import { createWorker, type Listed } from '../../src/pwa/sw-worker'
 
 const ORIGIN = 'https://app.test'
@@ -41,11 +42,16 @@ let caches: FakeCaches
 let host: Record<string, () => Response>
 let fetched: [string, RequestInit | undefined][]
 let offline: boolean
+/** What a share handed over to be kept. */
+let stored: File[]
+let store: (files: File[]) => Promise<void>
 
 beforeEach(() => {
   caches = new FakeCaches()
   fetched = []
   offline = false
+  stored = []
+  store = async (files) => void stored.push(...files)
   host = {
     '/': html,
     '/assets/app-1.js': () => answer(),
@@ -65,6 +71,7 @@ const worker = (files = LIST) =>
   createWorker(files, {
     caches,
     origin: ORIGIN,
+    store: (files) => store(files),
     async fetch(request, init) {
       const url = new URL(absolute(request))
       fetched.push([url.pathname, init])
@@ -235,9 +242,77 @@ describe('fetch', () => {
 
   it('leaves everything else alone', async () => {
     const sw = worker()
-    expect(await ask(sw, '/share', { method: 'POST', mode: 'navigate' })).toBeNull()
+    expect(await ask(sw, '/share')).toBeNull()
+    expect(await ask(sw, '/video', { method: 'POST', mode: 'navigate' })).toBeNull()
+    const elsewhere = 'https://elsewhere.test/share'
+    expect(await ask(sw, elsewhere, { method: 'POST', mode: 'navigate' })).toBeNull()
     expect(await ask(sw, 'https://cdn.jsdelivr.net/npm/x.wasm')).toBeNull()
     expect(await ask(sw, '/sw.js')).toBeNull()
+  })
+})
+
+describe('shared files', () => {
+  const form = (...files: File[]) => {
+    const data = new FormData()
+    for (const file of files) data.append(SHARE_FIELD, file)
+    return data
+  }
+  const share = async (body: BodyInit) => {
+    const request = new Request(new URL(SHARE_PATH, ORIGIN), { method: 'POST', body })
+    const response = await worker().respond(request, () => {})!
+    expect(response.status).toBe(303)
+    return response.headers.get('Location')!.replace(ORIGIN, '')
+  }
+  const clip = new File(['frames'], 'a.mts')
+
+  it('keeps the files, then sends the browser to the page', async () => {
+    let finish!: () => void
+    store = (files) => {
+      stored = files
+      return new Promise((resolve) => (finish = resolve))
+    }
+    let answered = false
+    const location = share(form(clip, new File(['%PDF-'], 'b.pdf'))).finally(
+      () => (answered = true),
+    )
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    // Not before they are on disk.
+    expect(answered).toBe(false)
+    finish()
+    expect(await location).toBe('/share')
+    expect(stored.map((f) => f.name)).toEqual(['a.mts', 'b.pdf'])
+    expect(await stored[0]!.text()).toBe('frames')
+    expect(fetched).toEqual([])
+  })
+
+  it.each([
+    ['an empty form', () => new FormData()],
+    ['a form with no file chosen', () => form(new File([], ''))],
+    [
+      'only text',
+      () => {
+        const data = new FormData()
+        data.append(SHARE_FIELD, 'words')
+        return data
+      },
+    ],
+  ])('says that %s held nothing', async (_, body) => {
+    expect(await share(body())).toBe('/share?problem=empty')
+    expect(stored).toEqual([])
+    expect(fetched).toEqual([])
+  })
+
+  it('says that the data could not be read', async () => {
+    expect(await share('not a form')).toBe('/share?problem=unreadable')
+    expect(fetched).toEqual([])
+  })
+
+  it('says that the files could not be kept', async () => {
+    store = async () => {
+      throw new DOMException('Full.', 'QuotaExceededError')
+    }
+    expect(await share(form(clip))).toBe('/share?problem=storage')
+    expect(fetched).toEqual([])
   })
 })
 

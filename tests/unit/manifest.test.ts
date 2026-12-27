@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { manifest } from '../../src/pwa/manifest'
+import { SHARE_FIELD, SHARE_PATH } from '../../src/pwa/messages'
 
 const desk = /--desk: (#[0-9a-f]{6});/.exec(readFileSync('src/styles/tokens.css', 'utf8'))?.[1]
 
@@ -32,6 +33,23 @@ describe('manifest', () => {
       '192x192 maskable',
       '512x512 maskable',
     ])
+  })
+
+  it('takes files shared from other apps, as a POST the worker answers', () => {
+    expect(manifest.share_target).toEqual({
+      action: SHARE_PATH,
+      method: 'POST',
+      enctype: 'multipart/form-data',
+      params: { files: [{ name: SHARE_FIELD, accept: expect.any(Array) }] },
+    })
+    const files = manifest.share_target!.params.files
+    expect([files].flat()[0]!.accept).toEqual(
+      expect.arrayContaining(['video/*', 'image/*', 'application/pdf', 'audio/*', '.mts', '.m2ts']),
+    )
+  })
+
+  it('asks not to replace an open window', () => {
+    expect(manifest.launch_handler).toEqual({ client_mode: 'navigate-new' })
   })
 
   it('has every icon it names, at the stated size', () => {
