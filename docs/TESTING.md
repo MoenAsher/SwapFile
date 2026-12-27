@@ -122,33 +122,44 @@ Open **PDFs** and pick each tool from the list. Open the results and check them.
 
 ## Share target (Android only)
 
-Use the installed app, not the browser.
+Use the installed app. Share from other apps with their own Share button. If a share ends on a page
+called **Shared files** that stays there, note its sentence: **No files arrived with that share.**,
+**The shared files couldn't be read. Try sharing them again.**, **The shared files couldn't be
+saved. Your device may be low on storage.** or **The shared files couldn't be opened. Add them from
+Home instead.**
 
-- [ ] 46. In Photos or Gallery, select two photos, press Share and pick **Swapfile**. **Pictures**
-      opens with both listed.
-- [ ] 47. In a file manager (Files), share `sample.mts` to **Swapfile**. **Videos** opens with it.
-- [ ] 48. Share a clip, a photo and a PDF together. The page for the biggest group opens (with one
-      of each, the first), and it says the others are waiting, such as **1 file is waiting in
-      Pictures.** They are there when you open those pages.
-- [ ] 49. Press Back, then reload. No file is added twice.
-- [ ] 50. Start a slow conversion (**720p**, a long clip). While it runs, share a photo to
-      **Swapfile**. The conversion carries on and the photo is in **Pictures**. If the conversion
-      stopped, report it.
-- [ ] 51. In airplane mode, share a photo to **Swapfile**. It still arrives.
+- [ ] 46. Share one of each to **Swapfile**: a camera clip, a photo, `alpha.pdf` and `tagged.mp3`.
+      **Swapfile** is in the share sheet every time, and the right page opens with the file listed.
+- [ ] 47. Share an `.MTS` clip from the Files app, and another straight from the camera's card in a
+      USB card reader. **Videos** opens with it. If **Swapfile** isn't offered, note which app you
+      shared from.
+- [ ] 48. Select two photos and share them together. **Pictures** opens with both, under their own
+      names.
+- [ ] 49. Share a clip, two photos and a PDF together. **Pictures** opens, and it says **1 file is
+      waiting in Videos.** and **1 file is waiting in PDFs.** They are there when you open those
+      pages.
+- [ ] 50. Press Back, then reload. No file is added twice.
+- [ ] 51. Share the big clip (1.2 GB). A page may say **Reading the shared files…** for a while,
+      then **Videos** opens with it. Report how long it took, or what it said instead.
+- [ ] 52. Start a slow conversion (**720p**, a long clip). While it runs, share a photo to
+      **Swapfile**. Good: the phone asks before leaving and staying keeps the conversion going, or a
+      second window opens. Report it if the conversion stops without any question.
+- [ ] 53. In airplane mode, share a photo to **Swapfile**. It arrives.
+- [ ] 54. Close the app completely, then share a photo to **Swapfile**. The app opens with it.
 
 ## Recovery and errors
 
-- [ ] 52. **Repeat.** In the browser, not the installed app, start a **720p** conversion and reload
+- [ ] 55. **Repeat.** In the browser, not the installed app, start a **720p** conversion and reload
       the page while it runs (accept the warning if one shows). A window says **Conversion
       interrupted** and names the file. Press **Re-add files** and pick it again: **Files added
       again** appears and **720p** is still chosen.
-- [ ] 53. On **Videos**, pick a photo (on Android, use **Show all files**). It says **This isn't a
+- [ ] 56. On **Videos**, pick a photo (on Android, use **Show all files**). It says **This isn't a
       video file. Try the Pictures or Audio tool.**
-- [ ] 54. On **Pictures**, pick `broken.jpg` with two real photos and convert. The broken one says
+- [ ] 57. On **Pictures**, pick `broken.jpg` with two real photos and convert. The broken one says
       **Failed** and **This file couldn't be read.** The other two end **Done**.
-- [ ] 55. In **Compress PDF**, convert `encrypted.pdf`. It says **This PDF is password-protected.
+- [ ] 58. In **Compress PDF**, convert `encrypted.pdf`. It says **This PDF is password-protected.
       Unlocking is not supported.**
-- [ ] 56. Start a **720p** conversion and press **Cancel** in the bottom bar. It stops at once, and
+- [ ] 59. Start a **720p** conversion and press **Cancel** in the bottom bar. It stops at once, and
       **Convert 1 file** is back. Press it again: it works.
 
 ## Sending the results back

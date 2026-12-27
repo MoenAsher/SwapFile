@@ -24,6 +24,7 @@ const ROUTES = process.argv.slice(2).length
       '/pdf',
       ...PDF.map((slug) => `/pdf/${slug}`),
       '/about',
+      '/share',
       '/not-found',
     ]
 

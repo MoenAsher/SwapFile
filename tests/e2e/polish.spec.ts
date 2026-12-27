@@ -19,6 +19,7 @@ const ROUTES = [
   '/pdf',
   ...TOOL_SLUGS.map((slug) => `/pdf/${slug}`),
   '/about',
+  '/share',
   '/nothing-here',
 ]
 /** Engine loading and converting take longer than the usual wait. */

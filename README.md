@@ -63,6 +63,10 @@ The checklist for testing all of this on real phones is in [`docs/TESTING.md`](d
   from a page. This is a fault in pdf-lib.
 - Password-protected PDFs aren't supported.
 - iPhone and iPad can't share files into the app, because iOS has no share target for web apps.
+- Sharing from Android works once the app is installed. After clearing the site's data, open
+  Swapfile once online before sharing to it again. Until then the share would go to the web host,
+  which refuses it, instead of staying on the phone.
+- The app may be offered for file types it can't use. It says so.
 
 ## Run it locally
 
