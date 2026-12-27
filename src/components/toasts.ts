@@ -16,5 +16,5 @@ export function dismissToast(id: string) {
 export const showToast: ShowToast = (toast) => {
   const id = crypto.randomUUID()
   useToasts.setState((s) => ({ toasts: [...s.toasts, { ...toast, id }] }))
-  if (toast.tone === 'info') setTimeout(() => dismissToast(id), INFO_TOAST_MS)
+  if (toast.tone === 'info' && !toast.action) setTimeout(() => dismissToast(id), INFO_TOAST_MS)
 }

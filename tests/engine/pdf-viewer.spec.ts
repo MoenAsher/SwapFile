@@ -369,14 +369,16 @@ test('the grid fits 320px and axe finds nothing', async ({ page }) => {
   await expect.poll(() => drawn(page)).toContain(1)
   for (const width of [320, 360]) {
     await page.setViewportSize({ width, height: 780 })
-    const [wide, small] = await page.evaluate(() => [
-      document.documentElement.scrollWidth,
-      [...document.querySelectorAll('button, [data-action]')].filter((el) => {
-        const { width, height } = el.getBoundingClientRect()
-        return width < 48 || height < 48
-      }).length,
-    ])
-    expect(wide).toBeLessThanOrEqual(width)
+    // Chromium lays out the skipped thumbnails off screen one frame after the rest.
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth)
+    await expect.poll(wide).toBeLessThanOrEqual(width)
+    const small = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('button, [data-action]')].filter((el) => {
+          const { width, height } = el.getBoundingClientRect()
+          return width < 48 || height < 48
+        }).length,
+    )
     expect(small).toBe(0)
   }
   const { violations } = await new AxeBuilder({ page }).analyze()

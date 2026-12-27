@@ -11,6 +11,11 @@ export function ToastHost() {
         <div key={t.id} className={`${styles.balloon} ${styles[t.tone]}`}>
           <p className={styles.title}>{t.title}</p>
           <p className={styles.text}>{t.body}</p>
+          {t.action && (
+            <button type="button" className={`button ${styles.action}`} onClick={t.action.onSelect}>
+              {t.action.label}
+            </button>
+          )}
           <button
             type="button"
             className={`iconButton ${styles.dismiss}`}

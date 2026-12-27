@@ -1,9 +1,13 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import { PDFJS_ASSETS } from './src/config'
+import { manifest } from './src/pwa/manifest'
 
 /** Path pattern to headers, from the file Cloudflare reads. */
 function siteHeaders(): [pattern: string, headers: Record<string, string>][] {
@@ -83,8 +87,57 @@ function pdfjsAssets(): Plugin {
 const devHeaders = { ...siteHeaders()[0]?.[1] }
 delete devHeaders['Content-Security-Policy']
 
+/** Cloudflare names the commit it builds; elsewhere git does. */
+function commit(): string {
+  const named = process.env.WORKERS_CI_COMMIT_SHA
+  if (named) return named.slice(0, 7)
+  try {
+    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    return 'unknown'
+  }
+}
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+
+/**
+ * The service worker is src/pwa/sw.ts. Its list holds every built file it may keep, engines
+ * included, and it decides which of them to download up front.
+ */
+const pwa = VitePWA({
+  strategies: 'injectManifest',
+  srcDir: 'src/pwa',
+  filename: 'sw.ts',
+  injectRegister: false,
+  manifest,
+  injectManifest: {
+    globPatterns: ['**/*.{html,js,mjs,css,wasm,woff2,svg,png,webmanifest}'],
+    globIgnores: [`${PDFJS_ASSETS.slice(1)}**`, 'sw.js'],
+    // Their names hold a hash of the content.
+    dontCacheBustURLsMatching: /^assets\//,
+    maximumFileSizeToCacheInBytes: 6_000_000,
+    manifestTransforms: [
+      (entries) => ({
+        warnings: [],
+        // The page is stored with its headers, so it changes when they do.
+        manifest: entries.map((entry) =>
+          entry.url === 'index.html'
+            ? {
+                ...entry,
+                url: '/',
+                revision: createHash('sha256')
+                  .update(`${entry.revision}${readFileSync('public/_headers', 'utf8')}`)
+                  .digest('hex'),
+              }
+            : { ...entry, url: `/${entry.url}` },
+        ),
+      }),
+    ],
+  },
+})
+
 export default defineConfig({
-  plugins: [react(), cloudflareHeaders(), pdfjsAssets()],
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit()) },
+  plugins: [react(), cloudflareHeaders(), pdfjsAssets(), pwa],
   worker: { format: 'es' },
   // jSquash finds its .wasm files relative to its own modules, so it can't be pre-bundled.
   // The same goes for ffmpeg's worker. The rest is listed so the dev server doesn't reload mid-test on discovering it.

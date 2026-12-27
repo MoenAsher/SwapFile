@@ -16,6 +16,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   forbidOnly: !!process.env.CI,
+  // Most tests are about the pages. Those about the service worker let it in themselves.
+  use: { serviceWorkers: 'block' },
   projects: [
     {
       name: 'android',

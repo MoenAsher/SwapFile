@@ -1,6 +1,7 @@
 import type { FFmpeg } from '@ffmpeg/ffmpeg'
-import { FFMPEG_CORE_VERSION, ffmpegCore } from '../../config'
+import { ffmpegCore } from '../../config'
 import { ConversionError } from '../../lib/errors'
+import { SINGLE_THREAD_KEY } from './mode'
 import type { EngineMode, EngineStatus } from './types'
 
 export const NOT_DOWNLOADED =
@@ -12,7 +13,6 @@ const MT_START_LIMIT = 15_000
 const ST_START_LIMIT = 60_000
 /** A download that sends nothing for this long is given up. */
 const STALL_LIMIT = 30_000
-const REMEMBERED = `ffmpeg-single-thread:${FFMPEG_CORE_VERSION}`
 
 export type FFmpegCore = Pick<
   FFmpeg,
@@ -77,7 +77,7 @@ export function createLoader(deps: LoaderDeps) {
 
   function remembered(): boolean {
     try {
-      return singleThread || deps.storage().getItem(REMEMBERED) !== null
+      return singleThread || deps.storage().getItem(SINGLE_THREAD_KEY) !== null
     } catch {
       return singleThread
     }
@@ -86,7 +86,7 @@ export function createLoader(deps: LoaderDeps) {
   function remember() {
     singleThread = true
     try {
-      deps.storage().setItem(REMEMBERED, '1')
+      deps.storage().setItem(SINGLE_THREAD_KEY, '1')
     } catch {
       // Then it is only remembered until the page is closed.
     }

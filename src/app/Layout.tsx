@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { ToastHost } from '../components/ToastHost'
 import { APP_NAME } from '../config'
 import { readUnfinished } from '../features/media/recovery'
+import { InstallHint } from '../pwa/InstallHint'
 import { MAIN_TOOLS, TOOLS } from '../features/tools'
 import styles from './Layout.module.css'
 
@@ -48,6 +49,7 @@ export function Layout() {
         <p>Your files stay on this device. Nothing is uploaded.</p>
         <Link to="/about">How it works</Link>
       </footer>
+      <InstallHint />
       <ToastHost />
       {unfinished && (
         <Suspense>

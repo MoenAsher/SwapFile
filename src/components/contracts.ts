@@ -49,6 +49,8 @@ export interface Toast {
   tone: 'info' | 'error'
   title: string
   body: string
+  /** A button under the text. A toast that has one stays until it is dismissed. */
+  action?: { label: string; onSelect: () => void }
 }
 /** Exported from `components/toasts.ts`. Info closes after 4 s, errors stay until dismissed. */
 export type ShowToast = (toast: Toast) => void
