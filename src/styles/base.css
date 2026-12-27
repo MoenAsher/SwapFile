@@ -43,6 +43,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* The taskbar lies over the bottom of the page. What gets the focus is scrolled clear of it. */
+  scroll-padding-bottom: var(--taskbar-height, 0px);
 }
 
 body {

@@ -13,7 +13,6 @@ export default function About() {
         About {APP_NAME}
       </h1>
       <p>Your files stay on this device. Nothing is uploaded.</p>
-      <Install />
       <h2>How it works</h2>
       <p>
         {APP_NAME} is a web page that does the converting itself, using your phone or computer's own
@@ -27,6 +26,8 @@ export default function About() {
         visit does, and never a file.
       </p>
       <Engines />
+      {/* Below the first screen: the browser's offer to install comes late and would push text down. */}
+      <Install />
       <Licences />
     </div>
   )

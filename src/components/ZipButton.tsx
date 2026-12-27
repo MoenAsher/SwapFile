@@ -26,8 +26,14 @@ export function ZipButton({ tool, files }: { tool: ToolId; files: NamedBlob[] })
     }
   }
 
+  // Not `disabled`, which would drop the keyboard's focus while the zip is made.
   return (
-    <button type="button" className="button" disabled={zipping} onClick={() => void download()}>
+    <button
+      type="button"
+      className="button"
+      aria-disabled={zipping}
+      onClick={() => void download()}
+    >
       <Download size={20} strokeWidth={1.5} aria-hidden />
       {zipping ? 'Making the zip…' : 'Download all (.zip)'}
     </button>

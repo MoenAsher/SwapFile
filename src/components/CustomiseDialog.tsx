@@ -29,8 +29,11 @@ export function CustomiseDialog<T extends Record<string, unknown>>({
 
   // Once the file has been taken by a run, these settings can no longer apply to it.
   const [openedAt] = useState(job.startedAt)
+  // A run gives a new start time. Saving these settings clears it, which must not count.
   const overtaken =
-    job.status === 'preparing' || job.status === 'converting' || job.startedAt !== openedAt
+    job.status === 'preparing' ||
+    job.status === 'converting' ||
+    (job.startedAt !== undefined && job.startedAt !== openedAt)
   useEffect(() => {
     if (!overtaken) return
     dialog.current?.close()
