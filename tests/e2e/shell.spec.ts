@@ -57,10 +57,16 @@ async function videoWithFile(page: Page) {
   await expect(page.getByText('Fast copy')).toBeVisible({ timeout: 60_000 })
 }
 
+/** Opens the batch's settings, which on a wide screen are always there. */
+async function openSettings(page: Page) {
+  // Not whether the button is there: just after a resize, the other layout's may still be.
+  if (page.viewportSize()!.width >= 1024) return
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+}
+
 /** Opens the batch's settings, with the Advanced box open. */
 async function openAdvanced(page: Page) {
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
-  if (await settings.isVisible()) await settings.click()
+  await openSettings(page)
   await page.locator('summary', { hasText: 'Advanced' }).click()
   await settled(page)
 }
@@ -93,8 +99,7 @@ async function finishedAudio(page: Page) {
 /** A Video page set to "Audio only", with the sound's settings and their Advanced box open. */
 async function audioOnly(page: Page) {
   await videoWithFile(page)
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
-  if (await settings.isVisible()) await settings.click()
+  await openSettings(page)
   await page.getByRole('radio', { name: 'Audio only' }).check()
   await page.locator('summary', { hasText: 'Advanced' }).click()
   await settled(page)

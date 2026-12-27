@@ -28,7 +28,11 @@ const DEFAULTS = batchVideo()
 const small = { ...DEFAULTS, preset: 'smaller' as const, format: 'MOV' }
 const AUDIO = batchAudio()
 const VOICE = { ...AUDIO, preset: 'voice' as const, format: 'M4A' }
-const never: Runner = () => new Promise(() => {})
+/** Runs until it is stopped, and then gives its engine slot back. */
+const never: Runner = (_, { signal }) =>
+  new Promise((_resolve, reject) =>
+    signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+  )
 
 /** Starts the first file and stops there: what is stored is what a crash would leave. */
 function crashDuring(batch = small) {
@@ -173,6 +177,62 @@ describe('audio runs', () => {
     expect(stored()).not.toContain('a.mp3')
     cancelRun('video')
     useQueue.setState({ jobs: [] })
+  })
+})
+
+describe('a whole run', () => {
+  const names = () => readUnfinished()?.files.map((f) => f.name)
+
+  it('keeps its entry between files, and up to date as files come and go', async () => {
+    addTo('audio', 'a.mp3', 'b.mp3', 'c.mp3')
+    const finish: (() => void)[] = []
+    const oneByOne: Runner = () =>
+      new Promise((resolve) => finish.push(() => resolve({ blob: new Blob(), ext: 'mp3' })))
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => {}
+    const run = startRun('audio', withRecovery(oneByOne, { tool: 'audio', batch: VOICE }))
+    expect(names()).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
+
+    useQueue.getState().removeJob(jobs()[2]!.id)
+    addTo('audio', 'd.mp3')
+    expect(names()).toEqual(['a.mp3', 'b.mp3', 'd.mp3'])
+
+    // A video run takes the engine next, so b.mp3 has to wait for it.
+    add('v.mts')
+    const video = startRun('video', withRecovery(oneByOne, { tool: 'video', batch: small }))
+    const removed = vi.spyOn(Storage.prototype, 'removeItem')
+    finish.shift()!()
+    await vi.waitFor(() => expect(finish).toHaveLength(1))
+    const audioEntry = JSON.parse(localStorage.getItem('unfinished-2-audio')!)
+    expect(audioEntry).toMatchObject({ files: [{ name: 'b.mp3' }, { name: 'd.mp3' }], done: 1 })
+    expect(removed).not.toHaveBeenCalledWith('unfinished-2-audio')
+    removed.mockRestore()
+
+    while (jobs().some((j) => j.status !== 'done')) {
+      finish.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+    await Promise.all([run, video])
+    expect(readUnfinished()).toBeNull()
+  })
+
+  it('that was stopped does not clear the entry of the next one', async () => {
+    addTo('audio', 'a.mp3')
+    let started = 0
+    const stops: Runner = (_, { signal }) =>
+      new Promise((_resolve, reject) => {
+        started++
+        signal.addEventListener('abort', () => setTimeout(() => reject(new Error('stopped')), 20))
+      })
+    const start = () => startRun('audio', withRecovery(stops, { tool: 'audio', batch: VOICE }))
+    void start()
+    cancelRun('audio')
+    expect(readUnfinished()).toBeNull()
+    void start()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(started).toBe(2)
+    expect(names()).toEqual(['a.mp3'])
+    cancelRun('audio')
   })
 })
 

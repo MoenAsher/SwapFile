@@ -215,6 +215,9 @@ test('a finished file plays in its row, or says that it cannot', async ({ page }
     await expect(button(page, `Save ${name}`)).toBeVisible(SLOW)
     played.push(`${format} ${(await playsOrSays(page, name)) ? 'plays' : 'no preview'}`)
   }
+  // Playwright's WebKit has no FLAC. Everything else must really play.
+  const flac = info.project.name === 'iphone' ? 'FLAC no preview' : 'FLAC plays'
+  expect(played).toEqual(['MP3 plays', 'M4A plays', 'WAV plays', flac, 'OGG plays'])
   const report = `${info.project.name}: ${played.join(', ')}`
   console.log(report)
   await info.attach('playable-formats', { body: report, contentType: 'text/plain' })

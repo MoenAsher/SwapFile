@@ -16,7 +16,7 @@ const TOOLS = ['video', 'audio'] as const
 const key = (tool: MediaTool) => `unfinished-2-${tool}`
 /** What the version before audio wrote. */
 const OLD_KEY = 'unfinished-video-1'
-/** Held while a job runs, so that another tab can tell a live conversion from a dead one. */
+/** Held while a run is on, so that another tab can tell a live conversion from a dead one. */
 const LOCK = 'converting-media'
 
 type MediaTool = (typeof TOOLS)[number]
@@ -93,7 +93,7 @@ const stored = () => TOOLS.map((tool) => localStorage.getItem(key(tool))).join('
 
 /**
  * Whether the entry just read belongs to another tab that is converting right now. That tab holds
- * the lock, except between two files, when it changes the entry instead.
+ * the lock, or has just let go of it and changed the entry.
  */
 export async function convertingElsewhere(): Promise<boolean> {
   if (!navigator.locks) return false
@@ -117,11 +117,11 @@ export async function convertingElsewhere(): Promise<boolean> {
  */
 const CLOSING_MS = 1000
 
-/** Writes down what this run still has to do. */
-function note(run: RunDetails) {
+/** What this run still has to do. */
+function remaining(run: RunDetails): Unfinished {
   const jobs = useQueue.getState().jobs.filter((j) => j.tool === run.tool)
   const unfinished = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed')
-  write({
+  return {
     ...run,
     files: unfinished.map(({ file, settings }) => ({
       name: file.name,
@@ -129,45 +129,58 @@ function note(run: RunDetails) {
       settings,
     })),
     done: jobs.filter((j) => j.status === 'done').length,
-  })
+  }
 }
 
 /**
- * A run that starts while the other tool's is on has to wait, with no job to write its entry. So it
- * is written as the run starts, and cleared if the run ends before a job does that.
+ * Keeps the entry true from the moment the run starts until it ends or is stopped: also between two
+ * files, while it waits behind the other tool's run, and when files are added or removed.
  */
-function noteIfWaiting(run: RunDetails) {
-  const other = run.tool === 'video' ? 'audio' : 'video'
+function follow(run: RunDetails) {
+  const seen = { started: false }
   let release: (() => void) | undefined
+  let stopWatching: (() => void) | undefined
+  let latest = ''
+  const update = () => {
+    const entry = remaining(run)
+    const text = JSON.stringify(entry)
+    // Progress changes the queue many times a second, but not what is left to do.
+    if (text !== latest) write(entry)
+    latest = text
+  }
   const stop = useRuns.subscribe(({ startedAt }, before) => {
     const was = before.startedAt[run.tool] !== undefined
     const is = startedAt[run.tool] !== undefined
     if (!was && is) {
-      if (startedAt[other] === undefined) return stop()
-      note(run)
+      seen.started = true
       release = holdLock()
+      update()
+      stopWatching = useQueue.subscribe(update)
     } else if (was && !is) {
+      stopWatching?.()
       clearUnfinished(run.tool)
       release?.()
       stop()
     }
   })
+  return seen
 }
 
-/** Keeps an entry for as long as each job runs. It is cleared when the job ends in any way. */
+/** Keeps an entry for as long as the run, or a job started without one, is on. */
 export function withRecovery(runner: Runner, run: RunDetails): Runner {
-  noteIfWaiting(run)
+  const seen = follow(run)
   return async (job, context) => {
-    note(run)
-    const release = holdLock()
+    const alone = !seen.started
+    const release = alone ? holdLock() : undefined
+    if (alone) write(remaining(run))
     try {
       return await runner(job, context)
     } catch (error) {
       if (!context.signal.aborted) await pause(CLOSING_MS)
       throw error
     } finally {
-      clearUnfinished(run.tool)
-      release()
+      if (alone) clearUnfinished(run.tool)
+      release?.()
     }
   }
 }
