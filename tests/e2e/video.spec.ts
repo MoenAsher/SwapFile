@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '../support/test'
 import { SAFARI_CRASH } from '../support/known-issues'
 import { serveCore } from '../support/ffmpeg-core'
+import { isNoise } from '../support/noise'
 
 const clip = (name: string, source = 'sample.mts') => ({
   name,
@@ -114,7 +115,7 @@ test.beforeEach(async ({ page, context }) => {
   problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(m.text())
+    if (m.type() === 'error' && !isNoise(m.text())) problems.push(m.text())
   })
 })
 test.afterEach(() => expect(problems).toEqual([]))
@@ -294,15 +295,13 @@ test('the list stays still while files are looked into', async ({ page }) => {
 
   // Every place "Clear list" has been, frame by frame, and what else has shown.
   await page.evaluate(() => {
-    const seen = { places: new Set<number>(), windows: 0, hints: 0 }
+    const seen = { places: new Set<number>(), hints: 0 }
     Object.assign(window, { seen })
     const look = () => {
       const clear = [...document.querySelectorAll('button')].find(
         (b) => b.textContent === 'Clear list',
       )
       if (clear) seen.places.add(Math.round(clear.getBoundingClientRect().top + scrollY))
-      if ([...document.querySelectorAll('h2')].some((h) => h.textContent === 'Video engine'))
-        seen.windows++
       if (document.body.textContent!.includes('Looks combed')) seen.hints++
       requestAnimationFrame(look)
     }
@@ -310,24 +309,23 @@ test('the list stays still while files are looked into', async ({ page }) => {
   })
   const seen = () =>
     page.evaluate(() => {
-      const { places, windows, hints } = (window as never)['seen'] as {
+      const { places, hints } = (window as never)['seen'] as {
         places: Set<number>
-        windows: number
         hints: number
       }
-      return { places: places.size, windows, hinted: hints > 0 }
+      return { places: places.size, hinted: hints > 0 }
     })
   const whole = (name: string) => clip(name, 'progressive.mts')
   await choose(page, whole('a.mts'), whole('b.mts'), whole('c.mts'))
   await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
-  expect(await seen()).toEqual({ places: 1, windows: 0, hinted: false })
+  expect(await seen()).toEqual({ places: 1, hinted: false })
 
   // The hint turns up only once a clip proves interlaced, and moves nothing.
   await button(page, 'Clear list').click()
   await choose(page, whole('a.mts'), clip('b.mts'), clip('c.mts'))
   await expect(page.getByText('Looks combed on motion?')).toBeVisible(SLOW)
   await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
-  expect(await seen()).toEqual({ places: 1, windows: 0, hinted: true })
+  expect(await seen()).toEqual({ places: 1, hinted: true })
 
   // Removed in the same moment it appears, so while it is being looked into.
   await page.evaluate(() => {

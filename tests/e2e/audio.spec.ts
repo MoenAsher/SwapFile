@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '../support/test'
 import { serveCore } from '../support/ffmpeg-core'
+import { isNoise } from '../support/noise'
 
 const clip = (name: string, source = name) => ({
   name,
@@ -88,8 +89,7 @@ test.beforeEach(async ({ page, context }) => {
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => {
     // WebKit's own audio controls log this on any page with a player, ours or not.
-    if (m.type() === 'error' && !m.text().startsWith('Button failed to load, iconName = '))
-      problems.push(m.text())
+    if (m.type() === 'error' && !isNoise(m.text())) problems.push(m.text())
   })
 })
 test.afterEach(() => expect(problems).toEqual([]))
