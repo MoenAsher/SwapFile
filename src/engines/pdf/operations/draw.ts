@@ -98,6 +98,12 @@ export async function watermark(
   const angle = (settings.rotation * Math.PI) / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
   const pages = doc.getPages()
+  const { ranges } = settings
+  if (ranges && !pages.some((_, i) => inRanges(i + 1, ranges)))
+    return {
+      blob: file,
+      note: `Nothing to mark: this PDF has ${pages.length} ${pages.length === 1 ? 'page' : 'pages'}.`,
+    }
   for (const [i, page] of pages.entries()) {
     if (settings.ranges && !inRanges(i + 1, settings.ranges)) continue
     const shown = view(page)

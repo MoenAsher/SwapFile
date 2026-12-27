@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AppWindow } from '../../components/AppWindow'
 import { formatBytes } from '../../lib/filenames'
 import { useQueue } from '../../queue/store'
@@ -19,13 +19,17 @@ export default function PdfHub() {
   const jobs = useQueue((s) => s.jobs)
   const waiting = jobs.filter((j) => j.tool === 'pdf')
   const status = useRef<HTMLParagraphElement>(null)
+  const location = useLocation()
+  // What Home couldn't use, or put elsewhere.
+  const [notice] = useState(() => (location.state as { notice?: string } | null)?.notice ?? '')
 
   return (
     <AppWindow title={TOOLS.pdf.heading} onClose={() => void navigate('/')}>
       <div className={styles.page}>
         <p ref={status} role="status" tabIndex={-1} className={styles.status}>
           {waiting.length > 0 &&
-            `${waiting.length === 1 ? '1 PDF is' : `${waiting.length} PDFs are`} ready. What do you want to do?`}
+            `${waiting.length === 1 ? '1 PDF is' : `${waiting.length} PDFs are`} ready. What do you want to do? `}
+          {notice}
         </p>
         {waiting.length > 0 && (
           <div className={styles.waiting}>
@@ -55,7 +59,13 @@ export default function PdfHub() {
             <ul className={styles.list}>
               {tools.map((id) => (
                 <li key={id}>
-                  <Link to={TOOLS[id].path} onClick={() => makeRoom(id)}>
+                  <Link
+                    to={TOOLS[id].path}
+                    onClick={(e) => {
+                      // Not when it opens in another tab.
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey) makeRoom(id)
+                    }}
+                  >
                     <span className={styles.label}>{TOOLS[id].label}</span>
                     <span className={styles.description}>{TOOLS[id].description}</span>
                     {waiting.length > 0 && !TOOLS[id].kinds.includes('pdf') && (

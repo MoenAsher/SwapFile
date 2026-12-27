@@ -28,9 +28,6 @@
 }
 
 .page {
-  /* Pages off screen aren't painted: a screenful of canvases is slow to paint in Safari. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 18rem;
   display: grid;
   align-content: start;
   min-width: 0;

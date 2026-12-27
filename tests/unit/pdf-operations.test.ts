@@ -814,6 +814,13 @@ describe('watermark', () => {
   const mark = (settings: Partial<WatermarkSettings>, file = fixture('awkward.pdf')) =>
     perform('watermark', [file, { ...DEFAULT_WATERMARK, text: 'DRAFT', ...settings }])
 
+  it('says so and returns the original when the range has none of its pages', async () => {
+    const file = fixture('alpha.pdf')
+    const result = await mark({ ranges: [[5, 9]] }, file)
+    expect(result).toEqual({ blob: file, note: 'Nothing to mark: this PDF has 2 pages.' })
+    expect((await mark({ ranges: [[2, 9]] }, file)).note).toBeUndefined()
+  })
+
   it.each([0, 45, -90])('is centred on the visible page at %i degrees', async (rotation) => {
     const { blob } = await mark({ rotation })
     const angle = (rotation * Math.PI) / 180

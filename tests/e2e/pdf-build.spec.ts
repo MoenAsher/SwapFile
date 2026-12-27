@@ -109,6 +109,9 @@ test('merge keeps the order shown, which the keyboard and dragging can change', 
   await button(page, 'Remove alpha.pdf').click()
   await expect(button(page, 'Remove beta.pdf')).toBeFocused()
   await expect(rows(page)).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(rows(page)).toHaveCount(0)
+  await expect(button(page, 'Choose files')).toBeFocused()
 })
 
 test('split by ranges gives a file for each, and a zip of them', async ({ page }) => {

@@ -95,7 +95,9 @@ export default function WatermarkPage() {
     return async (job, options) => {
       const editor = await loadPdfEditor()
       const { blob, note } = await editor.watermark(job.file, settings, options)
-      return { blob, note, ext: 'pdf', base: `${splitName(job.file.name).base}-watermarked` }
+      const { base } = splitName(job.file.name)
+      // A note says that nothing was marked.
+      return { blob, note, ext: 'pdf', base: note ? base : `${base}-watermarked` }
     }
   }
 

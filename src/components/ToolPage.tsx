@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { isIOS } from '../features/media/device'
@@ -128,6 +128,16 @@ export function ToolPage({
     () => (location.state as { notice?: string } | null)?.notice ?? '',
   )
 
+  // Removing a file takes its button away. Unless the focus went elsewhere, it goes to the picker.
+  const filesPanel = useRef<HTMLElement>(null)
+  const count = jobs.length
+  const lastCount = useRef(count)
+  useEffect(() => {
+    if (count < lastCount.current && document.activeElement === document.body)
+      filesPanel.current?.querySelector('button')?.focus({ preventScroll: true })
+    lastCount.current = count
+  }, [count])
+
   async function add(files: File[], notice?: string) {
     let items = await Promise.all(
       files.map(async (file) => ({ file, detected: await detectFile(file) })),
@@ -256,7 +266,7 @@ export function ToolPage({
           <p className={styles.intro}>{def.description}.</p>
 
           <div className={showPanel ? styles.columns : undefined}>
-            <section className={styles.files} aria-label="Files">
+            <section ref={filesPanel} className={styles.files} aria-label="Files">
               {!combine?.running && (
                 <DropZone
                   accept={accept}

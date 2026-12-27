@@ -50,6 +50,8 @@ export function PageGrid({ view, pages, onChange, disabled }: PageGridProps) {
     const left = pages.filter((p) => !ids.has(p.id))
     if (!left.length) return
     refocus.current = then
+    // Or they would be selected again if they came back.
+    setChosen(new Set([...chosen].filter((id) => !ids.has(id))))
     onChange(left)
   }
 

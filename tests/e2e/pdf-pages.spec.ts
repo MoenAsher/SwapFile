@@ -209,6 +209,18 @@ test('Light never grows a PDF, and Strong shrinks a scan', async ({ page }) => {
   expect(size).toBeLessThan(pdf('scan').buffer.length)
 })
 
+test('pages that are put back are not selected', async ({ page }) => {
+  await page.goto('/pdf/organize')
+  await choose(page, 'beta')
+  await expect(pages(page)).toHaveCount(3, SLOW)
+  await page.getByRole('checkbox', { name: 'Page 2' }).check()
+  await button(page, 'Delete selected').click()
+  await expect(pages(page)).toHaveCount(2)
+  await button(page, 'Put pages back').click()
+  await expect(pages(page)).toHaveCount(3)
+  await expect(page.getByText('0 of 3 selected')).toBeVisible()
+})
+
 test('protected PDFs are refused by all three tools', async ({ page }) => {
   for (const name of ['encrypted', 'restricted']) {
     await page.goto('/pdf/organize')
@@ -276,10 +288,22 @@ test('50 pages stay responsive on a narrow phone', async ({ page }) => {
   await expect(button(page, 'Move page 1 down')).toBeFocused()
 })
 
-test('PDFs dropped on Home reach the tool picked in the hub', async ({ page }) => {
+test('PDFs dropped on Home reach the tool picked in the hub', async ({
+  page,
+  context,
+  browserName,
+}) => {
   await page.goto('/')
-  await choose(page, 'alpha', 'beta')
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles([
+      pdf('alpha'),
+      pdf('beta'),
+      { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Just text.') },
+    ])
   await expect(page.getByRole('status')).toContainText('2 PDFs are ready')
+  await expect(page.getByRole('status')).toContainText('notes.txt')
   const waiting = page.getByRole('list', { name: 'Waiting PDFs' }).getByRole('listitem')
   await expect(waiting).toContainText(['alpha.pdf', 'beta.pdf'])
   await expect(page.getByRole('link', { name: /Images to PDF/ })).toContainText('not PDFs')
@@ -292,6 +316,17 @@ test('PDFs dropped on Home reach the tool picked in the hub', async ({ page }) =
   await expect(page.getByText('1 other PDF is still waiting')).toBeVisible()
   await page.goBack()
   await expect(waiting).toContainText(['beta.pdf'])
+
+  if (browserName !== 'webkit') {
+    // In another tab, it leaves this one's file alone.
+    const other = context.waitForEvent('page')
+    const link = page.getByRole('link', { name: /Organize pages/ })
+    await link.click({ modifiers: ['ControlOrMeta'] })
+    await (await other).close()
+    await page.goForward()
+    await expect(rows(page)).toContainText(['alpha.pdf'])
+    await page.goBack()
+  }
 
   // Picking it again takes the waiting one, in place of the last.
   await page.getByRole('link', { name: /Organize pages/ }).click()

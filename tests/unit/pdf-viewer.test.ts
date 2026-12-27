@@ -248,6 +248,55 @@ describe('compressStrong', () => {
     expect(result.blob.size).toBeLessThan(input.size)
   })
 
+  /** Canvases whose JPGs are padded, first at the usual quality and then at the lower one. */
+  let onAsk: (count: number) => void = () => {}
+  function sized(first: number, second: number) {
+    onAsk = () => {}
+    const asked: number[] = []
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        toBlob: (done: (blob: Blob) => void, _type: string, quality: number) => {
+          asked.push(quality)
+          onAsk(asked.length)
+          done(new Blob([JPG, new Uint8Array(asked.length <= 2 ? first : second)]))
+        },
+      }),
+    })
+    return asked
+  }
+
+  it('tries once more at a lower quality when the first try is somewhat too big', async () => {
+    opens(fakeDocument(2))
+    const asked = sized(8_000, 2_000)
+    const input = file(10_000)
+    const result = await createPdfViewer().compressStrong(input, { dpi: 96 }, run())
+    expect(asked).toEqual([0.75, 0.75, 0.5, 0.5])
+    expect(result.note).toBe(TEXT_LOST)
+    expect(result.blob.size).toBeLessThan(input.size)
+  })
+
+  it('gives the original back when the second try is too big as well', async () => {
+    opens(fakeDocument(2))
+    const asked = sized(8_000, 6_000)
+    const input = file(10_000)
+    const result = await createPdfViewer().compressStrong(input, { dpi: 96 }, run())
+    expect(asked).toHaveLength(4)
+    expect(result).toEqual({ blob: input, note: ALREADY_SMALL })
+  })
+
+  it('can be cancelled during the second try', async () => {
+    opens(fakeDocument(2))
+    const asked = sized(8_000, 2_000)
+    const stop = new AbortController()
+    // The first page of the second try.
+    onAsk = (count) => count === 3 && stop.abort()
+    const running = createPdfViewer().compressStrong(file(10_000), { dpi: 96 }, run(stop.signal))
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' })
+    expect(asked).toHaveLength(3)
+  })
+
   it('returns the original when it would not be', async () => {
     opens(fakeDocument(2))
     const input = file(10)

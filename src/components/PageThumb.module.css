@@ -1,4 +1,7 @@
 .box {
+  /* Not painted off screen: a screenful of canvases is slow to paint in Safari. Only the picture,
+     because this clips what sticks out, such as a focus ring. */
+  content-visibility: auto;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;

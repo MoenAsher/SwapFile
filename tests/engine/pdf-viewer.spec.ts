@@ -308,6 +308,22 @@ test('the focus stays in the grid when a button disables or removes itself', asy
   await expect(button('Select all')).toBeFocused()
 })
 
+test('nothing around a page’s buttons clips their focus ring', async ({ page }) => {
+  await mountGrid(page)
+  const clipping = await page
+    .getByRole('button', { name: 'Turn page 1', exact: true })
+    .evaluate((el) => {
+      const found = []
+      for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) {
+        const { contentVisibility, contain, overflow } = getComputedStyle(at)
+        if (contentVisibility !== 'visible' || contain !== 'none' || overflow !== 'visible')
+          found.push(at.className)
+      }
+      return found
+    })
+  expect(clipping).toEqual([])
+})
+
 test('deleting down to one page leaves the focus on it', async ({ page }) => {
   await mountGrid(page)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
