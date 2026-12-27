@@ -22,6 +22,13 @@ export interface AudioStream {
   channels: number | null
 }
 
+/** A picture attached to a song. */
+export interface CoverArt {
+  index: number
+  /** Usually "mjpeg" or "png". */
+  codec: string
+}
+
 export interface ProbeResult {
   /** ffmpeg's demuxer name, e.g. "mpegts" or "mov,mp4,m4a,3gp,3g2,mj2". */
   container: string
@@ -30,6 +37,8 @@ export interface ProbeResult {
   /** The first of each kind, or null when there is none. */
   video: VideoStream | null
   audio: AudioStream | null
+  /** Left out when there is none. */
+  cover?: CoverArt
 }
 
 export type VideoPreset = 'fast' | 'smaller' | '1080p' | '720p' | '480p' | 'gif'
@@ -57,12 +66,23 @@ export interface VideoSettings {
   trim: Trim
 }
 
-/** Sound only, from an audio or a video file. */
+export type AudioPreset = 'standard' | 'high' | 'smaller' | 'voice'
+
+/**
+ * Sound only, from an audio or a video file. Null means "not set by the user" here too. WAV and FLAC
+ * ignore the preset and the bitrate, but not the other options.
+ */
 export interface AudioSettings {
   kind: 'audio'
   format: AudioFormat
-  /** kbit/s. Ignored for WAV and FLAC. */
-  audioBitrate: number | null
+  preset: AudioPreset
+  /** kbit/s. */
+  audioBitrate: 96 | 128 | 192 | 256 | 320 | null
+  channels: 1 | 2 | null
+  /** Ignored for OGG, whose Opus sound is always 48000. */
+  sampleRate: 44100 | 48000 | null
+  /** Evens out the loudness. Slow. */
+  normalise: boolean
   trim: Trim
 }
 
@@ -78,6 +98,17 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
   deinterlace: false,
   mute: false,
   audioBitrate: null,
+  trim: { start: null, end: null },
+}
+
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  kind: 'audio',
+  format: 'mp3',
+  preset: 'standard',
+  audioBitrate: null,
+  channels: null,
+  sampleRate: null,
+  normalise: false,
   trim: { start: null, end: null },
 }
 

@@ -1,4 +1,4 @@
-import type { VideoPreset } from './types'
+import type { AudioPreset, VideoPreset } from './types'
 
 export interface Preset {
   id: VideoPreset
@@ -63,3 +63,48 @@ const ORDER: VideoPreset[] = ['fast', 'smaller', '1080p', '720p', '480p', 'gif']
 export const PRESETS: Preset[] = ORDER.map((id) => ({ id, ...BY_ID[id] }))
 
 export const presetFor = (id: VideoPreset): Preset => ({ id, ...BY_ID[id] })
+
+export interface SoundPreset {
+  id: AudioPreset
+  label: string
+  hint: string
+  /** kbit/s. */
+  audioBitrate: number
+  /** Null keeps the source's. */
+  channels: 1 | null
+}
+
+/** In the order the page lists them. For MP3, M4A and OGG only. */
+export const AUDIO_PRESETS: SoundPreset[] = [
+  {
+    id: 'standard',
+    label: 'Standard',
+    hint: 'Good for music and the sound of a video.',
+    audioBitrate: 192,
+    channels: null,
+  },
+  {
+    id: 'high',
+    label: 'High quality',
+    hint: 'For music you want to keep. Bigger file.',
+    audioBitrate: 320,
+    channels: null,
+  },
+  {
+    id: 'smaller',
+    label: 'Smaller file',
+    hint: 'Saves space with a little less detail.',
+    audioBitrate: 128,
+    channels: null,
+  },
+  {
+    id: 'voice',
+    label: 'Voice',
+    hint: 'Speech and memos, in mono.',
+    audioBitrate: 96,
+    channels: 1,
+  },
+]
+
+export const audioPresetFor = (id: AudioPreset): SoundPreset =>
+  AUDIO_PRESETS.find((p) => p.id === id)!

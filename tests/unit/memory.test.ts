@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_AUDIO_SETTINGS,
   DEFAULT_VIDEO_SETTINGS,
   type AudioSettings,
   type ProbeResult,
@@ -67,10 +68,8 @@ describe('expectedOutputBytes', () => {
     ...changes,
   })
   const audio = (format: AudioSettings['format']): AudioSettings => ({
-    kind: 'audio',
+    ...DEFAULT_AUDIO_SETTINGS,
     format,
-    audioBitrate: null,
-    trim: { start: null, end: null },
   })
 
   it('is about the input for a copy, scaled by the trim', () => {

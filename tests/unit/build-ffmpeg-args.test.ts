@@ -5,6 +5,7 @@ import {
   videoPathFor,
 } from '../../src/engines/ffmpeg/buildFfmpegArgs'
 import {
+  DEFAULT_AUDIO_SETTINGS,
   DEFAULT_VIDEO_SETTINGS,
   type AudioFormat,
   type AudioSettings,
@@ -32,10 +33,8 @@ const video = (changes: Partial<VideoSettings> = {}): VideoSettings => ({
   ...changes,
 })
 const sound = (format: AudioFormat, changes: Partial<AudioSettings> = {}): AudioSettings => ({
-  kind: 'audio',
+  ...DEFAULT_AUDIO_SETTINGS,
   format,
-  audioBitrate: null,
-  trim: { start: null, end: null },
   ...changes,
 })
 
