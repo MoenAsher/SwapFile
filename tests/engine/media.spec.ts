@@ -1,6 +1,7 @@
 // Video jobs through the real scheduler, runner and engine.
 import { readFileSync } from 'node:fs'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../support/test'
+import { SAFARI_CRASH } from '../support/known-issues'
 import type { VideoSettings } from '../../src/engines/ffmpeg/types'
 import { serveCore } from '../support/ffmpeg-core'
 
@@ -84,7 +85,7 @@ test('converts a camera clip', async ({ page }) => {
   expect(jobs).toMatchObject([{ ...CONVERTED, name: 'sample.mp4' }])
 })
 
-test('converts the next clip after a cancel', async ({ page }) => {
+test('converts the next clip after a cancel', { tag: SAFARI_CRASH }, async ({ page }) => {
   const { summary, jobs } = await convert(page, {
     files: ['a.mts', 'b.mts'],
     settings: { preset: '720p' },
@@ -106,7 +107,7 @@ test('fails a corrupt file and carries on', async ({ page }) => {
 })
 
 for (const format of ['mp4', 'mov', 'mkv'] as const) {
-  test(`keeps the picture of a fast cut to ${format}`, async ({ page }) => {
+  test(`keeps the picture of a fast cut to ${format}`, { tag: SAFARI_CRASH }, async ({ page }) => {
     const { jobs } = await convert(page, {
       files: ['sample.mts'],
       settings: { format, trim: { start: 1, end: null } },

@@ -1,9 +1,10 @@
 import type { Toast } from '../components/contracts'
+import { APP_NAME } from '../config'
 import type { RunSummary } from '../queue/contracts'
 
 /** Names a refused file, or counts them when there are several. */
 export function rejectedMessage(names: string[], where?: string): string {
-  const place = where ? `"${where}"` : 'Recast'
+  const place = where ? `"${where}"` : APP_NAME
   return names.length === 1
     ? `${names[0]} isn't a type ${place} can use.`
     : `${names.length} files aren't a type ${place} can use.`

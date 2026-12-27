@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../support/test'
+import { SAFARI_CRASH } from '../support/known-issues'
 import type { FfmpegEngine, ProbeResult } from '../../src/engines/ffmpeg/types'
 import { serveCore } from '../support/ffmpeg-core'
 
@@ -96,87 +97,91 @@ const EXPECTED = [
 ]
 
 for (const threads of [true, false]) {
-  test.describe(threads ? 'with threads' : 'single-threaded', () => {
-    test('probes, converts, and recovers from a cancel and a corrupt file', async ({ page }) => {
-      await open(page, { threads })
+  test.describe(
+    threads ? 'with threads' : 'single-threaded',
+    { tag: threads ? SAFARI_CRASH : [] },
+    () => {
+      test('probes, converts, and recovers from a cancel and a corrupt file', async ({ page }) => {
+        await open(page, { threads })
 
-      const probes = await probeAll(page)
-      expect(probes).toMatchObject(EXPECTED)
-      expect(await page.evaluate(() => (window as unknown as Harness).engine.status())).toEqual({
-        state: 'ready',
-        mode: threads ? 'mt' : 'st',
-      })
-      expect(await page.evaluate(() => (window as unknown as Harness).engine.mountsInputs())).toBe(
-        true,
-      )
+        const probes = await probeAll(page)
+        expect(probes).toMatchObject(EXPECTED)
+        expect(await page.evaluate(() => (window as unknown as Harness).engine.status())).toEqual({
+          state: 'ready',
+          mode: threads ? 'mt' : 'st',
+        })
+        expect(
+          await page.evaluate(() => (window as unknown as Harness).engine.mountsInputs()),
+        ).toBe(true)
 
-      const copy = await convert(page, 'sample.mts', COPY)
-      expect(copy).toMatchObject({ type: 'video/mp4', moovFirst: true })
-      expect(copy.probe).toMatchObject({
-        video: { codec: 'h264', width: 1920, height: 1080 },
-        audio: { codec: 'aac' },
-      })
+        const copy = await convert(page, 'sample.mts', COPY)
+        expect(copy).toMatchObject({ type: 'video/mp4', moovFirst: true })
+        expect(copy.probe).toMatchObject({
+          video: { codec: 'h264', width: 1920, height: 1080 },
+          audio: { codec: 'aac' },
+        })
 
-      const cancelled = await page.evaluate(async (args) => {
-        const { engine, fixtures } = window as unknown as Harness
-        const cancel = new AbortController()
-        const progress: number[] = []
-        let at = 0
-        const running = engine.run(
-          { file: fixtures['sample.mts']!, args: [...args, '/out/output.mp4'], duration: 3 },
-          {
-            signal: cancel.signal,
-            onProgress(percent) {
-              progress.push(percent)
-              if (cancel.signal.aborted) return
-              at = performance.now()
-              cancel.abort()
+        const cancelled = await page.evaluate(async (args) => {
+          const { engine, fixtures } = window as unknown as Harness
+          const cancel = new AbortController()
+          const progress: number[] = []
+          let at = 0
+          const running = engine.run(
+            { file: fixtures['sample.mts']!, args: [...args, '/out/output.mp4'], duration: 3 },
+            {
+              signal: cancel.signal,
+              onProgress(percent) {
+                progress.push(percent)
+                if (cancel.signal.aborted) return
+                at = performance.now()
+                cancel.abort()
+              },
             },
-          },
-        )
-        const queued = engine.probe(fixtures['clip.mp4']!)
-        const name = await running.then(
-          () => 'finished',
-          (error: Error) => error.name,
-        )
-        const waited = performance.now() - at
-        return { name, waited, progress, queued: (await queued).video?.codec }
-      }, SLOW_ENCODE)
-      expect(cancelled).toMatchObject({ name: 'AbortError', queued: 'h264' })
-      expect(cancelled.progress).toHaveLength(1)
-      expect(cancelled.waited).toBeLessThan(2000)
-
-      const corrupt = await page.evaluate(async () => {
-        const { engine, fixtures } = window as unknown as Harness
-        const noise = new Uint8Array(50_000).map((_, i) => (i * 7919) % 251)
-        const half = fixtures['clip.mp4']!.slice(0, 20_000)
-        const failures = []
-        for (const file of [new File([noise], 'noise.mp4'), new File([half], 'half.mp4')]) {
-          const failed = (error: Error & { log: string }) => ({
-            message: error.message,
-            logged: error.log.length > 0,
-          })
-          failures.push(await engine.probe(file).then(() => null, failed))
-          failures.push(
-            await engine
-              .run(
-                { file, args: ['-i', '/in/input', '/out/output.mp4'], duration: null },
-                { signal: new AbortController().signal, onProgress: () => {} },
-              )
-              .then(() => null, failed),
           )
-        }
-        return failures
-      })
-      const unreadable = { message: expect.stringContaining("couldn't be read"), logged: true }
-      expect(corrupt).toEqual([unreadable, unreadable, unreadable, unreadable])
+          const queued = engine.probe(fixtures['clip.mp4']!)
+          const name = await running.then(
+            () => 'finished',
+            (error: Error) => error.name,
+          )
+          const waited = performance.now() - at
+          return { name, waited, progress, queued: (await queued).video?.codec }
+        }, SLOW_ENCODE)
+        expect(cancelled).toMatchObject({ name: 'AbortError', queued: 'h264' })
+        expect(cancelled.progress).toHaveLength(1)
+        expect(cancelled.waited).toBeLessThan(2000)
 
-      const encoded = await convert(page, 'clip.mp4', SMALL_ENCODE)
-      expect(encoded.probe.video).toMatchObject({ codec: 'h264', width: 320, height: 180 })
-      expect(encoded.progress).toEqual([...encoded.progress].sort((a, b) => a - b))
-      expect(encoded.progress.every((p) => p >= 0 && p <= 99)).toBe(true)
-    })
-  })
+        const corrupt = await page.evaluate(async () => {
+          const { engine, fixtures } = window as unknown as Harness
+          const noise = new Uint8Array(50_000).map((_, i) => (i * 7919) % 251)
+          const half = fixtures['clip.mp4']!.slice(0, 20_000)
+          const failures = []
+          for (const file of [new File([noise], 'noise.mp4'), new File([half], 'half.mp4')]) {
+            const failed = (error: Error & { log: string }) => ({
+              message: error.message,
+              logged: error.log.length > 0,
+            })
+            failures.push(await engine.probe(file).then(() => null, failed))
+            failures.push(
+              await engine
+                .run(
+                  { file, args: ['-i', '/in/input', '/out/output.mp4'], duration: null },
+                  { signal: new AbortController().signal, onProgress: () => {} },
+                )
+                .then(() => null, failed),
+            )
+          }
+          return failures
+        })
+        const unreadable = { message: expect.stringContaining("couldn't be read"), logged: true }
+        expect(corrupt).toEqual([unreadable, unreadable, unreadable, unreadable])
+
+        const encoded = await convert(page, 'clip.mp4', SMALL_ENCODE)
+        expect(encoded.probe.video).toMatchObject({ codec: 'h264', width: 320, height: 180 })
+        expect(encoded.progress).toEqual([...encoded.progress].sort((a, b) => a - b))
+        expect(encoded.progress.every((p) => p >= 0 && p <= 99)).toBe(true)
+      })
+    },
+  )
 }
 
 test('the log parser gives the same answer as ffprobe', async ({ page }) => {

@@ -102,7 +102,7 @@ test('three HEIC photos become three upright JPGs in one zip, without location',
     .toBe(60)
 
   const download = await downloadFrom(page, 'Download all (.zip)')
-  expect(download.suggestedFilename()).toBe('recast-pictures.zip')
+  expect(download.suggestedFilename()).toBe('swapfile-pictures.zip')
   const entries = unzip(await bytes(download))
   expect(entries.map((e) => e.name).sort()).toEqual(['photo (2).jpg', 'photo (3).jpg', 'photo.jpg'])
   for (const { data } of entries) {
@@ -285,7 +285,7 @@ test('a batch finishes after leaving the page, then its workers stop', async ({ 
   await page.goto('/pictures')
   await choose(page, picture('a.heic'), picture('b.heic'))
   await button(page, 'Convert 2 files').click()
-  await page.getByRole('link', { name: 'Recast' }).click()
+  await page.getByRole('link', { name: 'Swapfile' }).click()
   await expect(page.getByText('Conversion complete')).toBeVisible()
   await expect.poll(() => page.workers().length).toBe(0)
 })

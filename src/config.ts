@@ -1,4 +1,4 @@
-export const APP_NAME = 'Recast'
+export const APP_NAME = 'Swapfile'
 
 interface CoreFile {
   file: string

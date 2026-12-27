@@ -1,4 +1,5 @@
 // Fails when the build ships something that §9 of the spec or the design addendum bans.
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -73,6 +74,15 @@ ban(
   /\b(seamless|elevate|journey|tailored|unlock|empower|effortless)|—|\p{Extended_Pictographic}/iu,
   'banned copy',
 )
+
+// The app's old name, in anything git tracks or would track. Spelled in two parts so that this
+// file passes its own check.
+const OLD_NAME = new RegExp('re' + 'cast', 'i')
+const ours = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { encoding: 'utf8' })
+  .split('\n')
+  .filter((f) => f && existsSync(f))
+ban(ours, OLD_NAME, 'old name', (p) => `${p}\n${readFileSync(p, 'latin1')}`)
+ban(files('dist', /\.(html|css|js|webmanifest|svg|txt)$/), OLD_NAME, 'old name')
 
 if (problems.length) {
   console.error(problems.join('\n'))

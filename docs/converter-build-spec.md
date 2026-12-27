@@ -1,6 +1,6 @@
-# Recast — build specification (v1)
+# Swapfile — build specification (v1)
 
-> Working name: **Recast**. Rename freely; it appears only in `src/config.ts`, the manifest and the header.
+> Name: **Swapfile**, one capital. Lowercase `swapfile` in identifiers. It appears only in `src/config.ts`, the manifest and the header.
 
 A mobile-first web app that converts videos, pictures, PDFs and audio **entirely in the browser**. No server, no uploads, no accounts. It's hosted as a static site on Cloudflare Workers (static assets, no Worker script).
 
@@ -199,7 +199,7 @@ src/
   styles/         tokens.css, base.css
   config.ts
 public/
-  _headers  _redirects  fonts/  icons/  manifest overrides
+  _headers  fonts/  icons/  manifest overrides
 tests/
   unit/  e2e/  fixtures/
 ```

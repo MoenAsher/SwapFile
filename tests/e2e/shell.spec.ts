@@ -209,14 +209,14 @@ test('Home sends mixed files to the right tools', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await expect(page.getByRole('listitem')).toHaveCount(2)
   await expect(page.getByRole('status')).toHaveText(
-    "notes.txt isn't a type Recast can use. 1 file is waiting in Pictures.",
+    "notes.txt isn't a type Swapfile can use. 1 file is waiting in Pictures.",
   )
 })
 
 test('Home explains a file it cannot use', async ({ page }) => {
   await page.goto('/')
   await choose(page, file('letter.docx'))
-  await expect(page.getByRole('status')).toHaveText("letter.docx isn't a type Recast can use.")
+  await expect(page.getByRole('status')).toHaveText("letter.docx isn't a type Swapfile can use.")
   await expect(page).toHaveURL('/')
 })
 
