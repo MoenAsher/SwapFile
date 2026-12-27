@@ -17,10 +17,12 @@ export function PageGrid({ view, pages, onChange, disabled }: PageGridProps) {
   /** What to focus once the change is on screen. */
   const refocus = useRef<() => HTMLElement | null | undefined>(undefined)
 
+  /** False when the page can't go there. */
   function move(from: number, to: number) {
-    if (disabled || to < 0 || to >= pages.length) return
+    if (disabled || to < 0 || to >= pages.length) return false
     setMessage(`Page ${pages[from]!.page} moved to position ${to + 1}.`)
     onChange(moveItem(pages, from, to))
+    return true
   }
   const { listRef, dragging, over, start } = useReorder(
     pages.map((p) => p.id),
@@ -39,9 +41,9 @@ export function PageGrid({ view, pages, onChange, disabled }: PageGridProps) {
 
   function step(index: number, by: 1 | -1) {
     const { id } = pages[index]!
-    // Reordering moves the button in the document, which can drop the focus.
-    refocus.current = () => button(id, by < 0 ? 'up' : 'down')
-    move(index, index + by)
+    // Reordering moves the button in the document, which can drop the focus. Ask for it only when
+    // something moves, or it would be taken at the next unrelated change.
+    if (move(index, index + by)) refocus.current = () => button(id, by < 0 ? 'up' : 'down')
   }
 
   function remove(ids: ReadonlySet<string>, then: () => HTMLElement | null | undefined) {
@@ -76,7 +78,11 @@ export function PageGrid({ view, pages, onChange, disabled }: PageGridProps) {
           type="button"
           className="button"
           disabled={disabled || !selected.size}
-          onClick={() => setChosen(new Set())}
+          onClick={() => {
+            // This button is about to be disabled, which would drop the focus.
+            selectAll.current!.focus()
+            setChosen(new Set())
+          }}
         >
           Clear
         </button>
@@ -177,7 +183,9 @@ export function PageGrid({ view, pages, onChange, disabled }: PageGridProps) {
                 disabled={disabled || pages.length === 1}
                 onClick={() => {
                   const near = pages[index + 1] ?? pages[index - 1]
-                  remove(new Set([p.id]), () => near && button(near.id, 'delete'))
+                  // The last page left can't be deleted, so its button can't take the focus.
+                  const next = pages.length === 2 ? 'turn' : 'delete'
+                  remove(new Set([p.id]), () => near && button(near.id, next))
                 }}
               >
                 <Trash2 size={20} strokeWidth={1.5} aria-hidden />
