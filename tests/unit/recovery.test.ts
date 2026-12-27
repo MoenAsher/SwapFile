@@ -216,6 +216,27 @@ describe('a whole run', () => {
     expect(readUnfinished()).toBeNull()
   })
 
+  it('neither ends nor moves on for a moment after a failure, in case the page is closing', async () => {
+    vi.useFakeTimers()
+    addTo('audio', 'a.mp3', 'b.mp3')
+    let calls = 0
+    const fails: Runner = () => {
+      calls++
+      return Promise.reject(new Error('no'))
+    }
+    const run = startRun('audio', withRecovery(fails, { tool: 'audio', batch: VOICE }))
+    await vi.advanceTimersByTimeAsync(999)
+    expect(calls).toBe(1)
+    expect(names()).toEqual(['a.mp3', 'b.mp3'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(calls).toBe(2)
+    expect(names()).toEqual(['b.mp3'])
+    await vi.advanceTimersByTimeAsync(1000)
+    await run
+    expect(readUnfinished()).toBeNull()
+    vi.useRealTimers()
+  })
+
   it('that was stopped does not clear the entry of the next one', async () => {
     addTo('audio', 'a.mp3')
     let started = 0

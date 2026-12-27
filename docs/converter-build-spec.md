@@ -109,7 +109,7 @@ Every tool uses the same three-step layout so users learn it once:
 - Output filename: `<original-base>.<new-ext>`. On collision, add ` (2)`.
 - Cancel any job, or the whole batch. Cancelling ffmpeg = `ffmpeg.terminate()`, then reload the core lazily for the next job.
 - One failure never stops the batch. Failed rows show a one-line human reason plus a "Details" toggle with the raw log tail.
-- If the page reloads during a video conversion, say which files weren't finished and offer to re-add them with the same settings. In Safari, also offer "safer mode": re-encodes on the single-threaded core, remembered per device, with a toggle on About.
+- If the page reloads during a video or audio conversion, say which files weren't finished and offer to re-add them with the same settings. In Safari, also offer "safer mode": re-encodes on the single-threaded core, remembered per device, with a toggle on About.
 - Keep the screen awake during long video jobs (`navigator.wakeLock.request('screen')`, released on finish). Warn on `beforeunload` while jobs run.
 - Warn before starting if the total input is likely to exceed device memory (see §7.4).
 
@@ -120,7 +120,7 @@ Every tool uses the same three-step layout so users learn it once:
 ### 6.1 Video
 
 **Input:** MTS, M2TS, MP4, MOV, MKV, AVI, WEBM, 3GP, M4V, MPG.
-**Output:** MP4 (H.264/AAC), MOV (H.264/AAC), MKV, WEBM (VP9/Opus, marked "slow"), GIF, plus "Audio only" (hands off to the audio presets).
+**Output:** MP4 (H.264/AAC), MOV (H.264/AAC), MKV, WEBM (VP9/Opus, marked "slow"), GIF, plus "Audio only" (the files stay on the Video page, which then shows the audio presets).
 
 **Presets**
 | Preset | Behaviour |
@@ -174,6 +174,7 @@ All command building lives in one **pure function** `buildFfmpegArgs(probe, sett
 
 **Input:** MP3, WAV, M4A, AAC, OGG, OPUS, FLAC, AC3, AMR, WMA, plus any video (extract audio).
 **Output:** MP3, M4A (AAC), WAV, FLAC, OGG (Opus).
+**Tags:** title and artist are kept where the format has room for them, cover art in MP3 and M4A only.
 **Options:** bitrate (96/128/192/256/320), mono/stereo, sample rate (keep/44.1k/48k), trim, normalise loudness (`loudnorm`, marked "slower").
 Same ffmpeg worker and queue as video.
 

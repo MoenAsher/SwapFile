@@ -1,7 +1,7 @@
 # Swapfile
 
 Swapfile converts files in your phone's browser. It was made to get AVCHD (.MTS) clips from a
-digital camera onto a phone as MP4 or MOV without a computer, and it converts pictures too. The
+digital camera onto a phone as MP4 or MOV without a computer, and it converts pictures and audio too. The
 conversion runs on your own device, so there is nothing to install and no account.
 
 **Use it: https://swapfile.kanyattajunior.workers.dev**
@@ -14,7 +14,7 @@ conversion runs on your own device, so there is nothing to install and no accoun
 ## Your files never leave your device
 
 There is no server that receives files and no tracking. The site is a set of static files. The first
-time you convert a video, the browser downloads the converter (about 10 MB) from the jsDelivr CDN and
+time you convert a video or a sound, the browser downloads the converter (about 10 MB) from the jsDelivr CDN and
 runs it on your device.
 
 ## What it does
@@ -22,12 +22,16 @@ runs it on your device.
 - **Video:** MTS, M2TS, MP4, MOV, MKV, AVI, WebM, 3GP, M4V and MPG to MP4, MOV, MKV, WebM or GIF.
   Camera clips keep their original picture, and only the sound is converted, which takes seconds.
 - **Video options:** 1080p, 720p and 480p, deinterlace, trim, mute, frame rate and quality.
+- **Audio:** MP3, WAV, M4A, AAC, OGG, OPUS, FLAC, AC3, AMR and WMA, or the sound of any video above,
+  to MP3, M4A, WAV, FLAC or OGG (Opus). Trim, mono or stereo, bitrate, sample rate and even loudness.
+  Titles and artists are kept, and so is cover art in MP3 and M4A.
 - **Pictures:** HEIC, JPG, PNG, WebP, AVIF, GIF, BMP and SVG to JPG, PNG, WebP or AVIF, with resize
   and quality.
-- **Privacy:** location is always removed from converted pictures and from the tags of videos.
+- **Privacy:** location is always removed from converted pictures and from the tags of videos
+  and sounds.
 - **Batches:** settings for the whole batch or for one file, and one zip with all the results.
 
-Audio and PDF tools are planned. Their pages exist but don't convert anything yet.
+PDF tools are planned. Their pages exist but don't convert anything yet.
 
 Very large clips can run out of memory on a phone, and the app warns before it tries one.
 
@@ -54,7 +58,7 @@ Browser tests count one known Safari crash apart from real failures and log it t
 
 ## Built with
 
-React, TypeScript and Vite, with ffmpeg.wasm for video, heic-to and jSquash for pictures, Zustand for
+React, TypeScript and Vite, with ffmpeg.wasm for video and audio, heic-to and jSquash for pictures, Zustand for
 state and Comlink for workers. It is hosted on Cloudflare Workers as static files. The specification
 is in [`docs/converter-build-spec.md`](docs/converter-build-spec.md).
 
