@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { runToast } from '../../src/lib/messages'
+import { notVideoMessage, runToast } from '../../src/lib/messages'
+
+describe('notVideoMessage', () => {
+  it('names the file only when others were picked with it', () => {
+    const advice = 'Try the Pictures or Audio tool.'
+    expect(notVideoMessage(['a.jpg'], true)).toBe(`This isn't a video file. ${advice}`)
+    expect(notVideoMessage(['a.jpg'], false)).toBe(`a.jpg isn't a video file. ${advice}`)
+    expect(notVideoMessage(['a.jpg', 'b.mp3'], false)).toBe(`2 files aren't video files. ${advice}`)
+  })
+})
 
 describe('runToast', () => {
   it('says how many files are ready', () => {

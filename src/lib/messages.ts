@@ -10,6 +10,15 @@ export function rejectedMessage(names: string[], where?: string): string {
     : `${names.length} files aren't a type ${place} can use.`
 }
 
+/** What the Video page says about files that aren't videos. `alone` when nothing else was picked. */
+export function notVideoMessage(names: string[], alone: boolean): string {
+  const what =
+    names.length > 1
+      ? `${names.length} files aren't video files.`
+      : `${alone ? 'This' : names[0]} isn't a video file.`
+  return `${what} Try the Pictures or Audio tool.`
+}
+
 export function countFiles(n: number): string {
   return `${n} ${n === 1 ? 'file' : 'files'}`
 }

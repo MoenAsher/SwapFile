@@ -233,7 +233,7 @@ tests/
 - Installable (manifest name, short_name, theme colour from tokens, maskable icons).
 - Precache the app shell. Runtime-cache the ffmpeg core and other WASM with `CacheFirst`, versioned by the pinned URL.
 - **Android Share Target**: `share_target` in the manifest (POST, multipart, `files` accepting `video/*, image/*, application/pdf, audio/*`). The service worker stores the shared files in IndexedDB and routes to the right tool. Not supported on iOS; that's fine.
-- `accept` attributes per tool. For video include `.mts,.m2ts,video/*`. iOS Files often reports MTS with an empty MIME type, so detect by extension + signature (`0x47` sync byte at offsets 4 and 196 for 192-byte M2TS packets).
+- `accept` attributes per tool. For video include `.mts,.m2ts,video/*`. On iPhone and iPad, tools that take video have no `accept` at all: Files greys out `.mts` even when it is listed. Other files are refused by signature with a plain message. iOS Files often reports MTS with an empty MIME type, so detect by extension + signature (`0x47` sync byte at offsets 4 and 196 for 192-byte M2TS packets).
 - Short help line on the video page: "Camera files are in PRIVATE/AVCHD/BDMV/STREAM on the SD card. Use a USB-C card reader."
 - Large tap targets, sticky bottom bar within thumb reach, bottom sheets for settings on phones and a side panel at ≥1024px.
 

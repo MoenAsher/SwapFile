@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
+import { isIOS } from '../features/media/device'
 import { TOOLS } from '../features/tools'
 import { detectFile } from '../lib/detect'
-import { countFiles, rejectedMessage } from '../lib/messages'
+import { countFiles, notVideoMessage, rejectedMessage } from '../lib/messages'
 import { useFocusHandover } from '../lib/useFocusHandover'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import type { Runner } from '../queue/contracts'
@@ -90,6 +91,8 @@ export function ToolPage({
   const custom = jobs.find((j) => j.id === customising)
   const format = useFormat(tool)
   const setFormat = useSettings((s) => s.setFormat)
+  // An iPhone greys out camera clips whatever the filter names, so there it is left off.
+  const accept = def.kinds.includes('video') && isIOS() ? undefined : def.accept
   const wide = useMediaQuery('(min-width: 64rem)')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [minimised, setMinimised] = useState(false)
@@ -116,7 +119,13 @@ export function ToolPage({
     const parts = notice ? [notice] : []
     if (added) parts.push(`${countFiles(added)} added.`)
     if (withheld) parts.push(`${countFiles(withheld)} not added.`)
-    if (rejected.length) parts.push(rejectedMessage(rejected, def.heading))
+    if (rejected.length) {
+      parts.push(
+        tool === 'video'
+          ? notVideoMessage(rejected, files.length === 1)
+          : rejectedMessage(rejected, def.heading),
+      )
+    }
     setMessage(parts.join(' '))
   }
 
@@ -207,8 +216,8 @@ export function ToolPage({
           <div className={showPanel ? styles.columns : undefined}>
             <section className={styles.files} aria-label="Files">
               <DropZone
-                accept={def.accept}
-                showAll
+                accept={accept}
+                showAll={accept !== undefined}
                 onFiles={(files) => void add(files)}
                 compact={jobs.length > 0}
                 buttonLabel={jobs.length > 0 ? 'Add more files' : 'Choose files'}

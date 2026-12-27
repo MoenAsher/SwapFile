@@ -18,7 +18,8 @@ type Upload = ReturnType<typeof picture>
 const choose = (page: Page, ...files: Upload[]) =>
   page.locator('input[type=file]').first().setInputFiles(files)
 const rows = (page: Page) => page.getByRole('list', { name: 'Files to convert' }).locator('li')
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: true })
 
 async function bytes(download: Download): Promise<Buffer> {
   return readFileSync(await download.path())
@@ -211,15 +212,18 @@ test('cancelling mid-batch keeps finished files and frees the rest at once', asy
   await expect(page.getByText('Conversion complete')).toHaveCount(0)
 })
 
-test('Show all files accepts a camera clip and still refuses what Video cannot use', async ({
+test('Video takes a camera clip from an unfiltered picker and refuses what is not a video', async ({
   page,
   context,
-}) => {
+}, { project }) => {
   await serveCore(context)
   await page.goto('/video')
+  // An iPhone's main button has no filter, so it needs no second one.
+  const picker = project.name === 'iphone' ? /^(Choose|Add more) files$/ : 'Show all files'
+  await expect(button(page, 'Show all files')).toHaveCount(project.name === 'iphone' ? 0 : 1)
   const pick = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
     const chooser = page.waitForEvent('filechooser')
-    await button(page, 'Show all files').click()
+    await button(page, picker).click()
     const opened = await chooser
     expect(await opened.element().getAttribute('accept')).toBeNull()
     await opened.setFiles(file)
@@ -227,7 +231,13 @@ test('Show all files accepts a camera clip and still refuses what Video cannot u
   await pick(picture('clip.MTS', 'sample.mts'))
   await expect(rows(page)).toContainText(['clip.MTS'])
   await pick({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
-  await expect(page.getByRole('status')).toContainText("notes.txt isn't a type")
+  await expect(page.getByRole('status')).toHaveText(
+    "This isn't a video file. Try the Pictures or Audio tool.",
+  )
+  await pick(picture('photo.jpg', 'photo.jpg'))
+  await expect(page.getByRole('status')).toHaveText(
+    "This isn't a video file. Try the Pictures or Audio tool.",
+  )
   await expect(rows(page)).toHaveCount(1)
 })
 

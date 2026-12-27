@@ -7,3 +7,6 @@ playwright-report/
 !tests/fixtures/probe-logs/*.log
 .wrangler/
 .claude/worktrees/
+
+# Made by scripts/make-big-clip.sh
+swapfile-big-test*

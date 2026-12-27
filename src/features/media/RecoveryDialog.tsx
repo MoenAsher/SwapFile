@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MessageDialog } from '../../components/MessageDialog'
 import { showToast } from '../../components/toasts'
-import { countFiles, rejectedMessage } from '../../lib/messages'
+import { countFiles, notVideoMessage } from '../../lib/messages'
 import { useQueue } from '../../queue/store'
 import { TOOLS } from '../tools'
 import styles from './RecoveryDialog.module.css'
@@ -47,7 +47,7 @@ export default function RecoveryDialog({ unfinished }: { unfinished: Unfinished 
     navigate(TOOLS.video.path)
     const parts = []
     if (added) parts.push(`${countFiles(added)} added with the same settings.`)
-    if (rejected.length) parts.push(rejectedMessage(rejected, TOOLS.video.heading))
+    if (rejected.length) parts.push(notVideoMessage(rejected, picked.length === 1))
     showToast({ tone: 'info', title: 'Files added again', body: parts.join(' ') })
   }
 
