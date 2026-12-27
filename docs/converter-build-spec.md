@@ -169,6 +169,12 @@ All command building lives in one **pure function** `buildFfmpegArgs(probe, sett
 
 - Encrypted PDFs: detect and show "This PDF is password-protected. Unlocking is not supported." No bypassing.
 - Thumbnails render lazily (IntersectionObserver) at low scale so 200-page PDFs stay responsive.
+- PDFs that open without a password but restrict copying or printing are refused with the same message.
+- Merge, Split and Organize turn form fields into plain text (a value the built-in font can't draw stays a field), and drop bookmarks and links within the document. Web links stay. A page left out must not leave its content in the file.
+- Neither Compress mode returns a bigger file: the original comes back with "Already well compressed." Strong tries once more at a lower JPEG quality first.
+- Watermarks take Western European letters only, because the built-in PDF fonts have no others.
+- Location and other metadata are removed from pictures put into a PDF.
+- pdf.js draws only while the tab is visible, so PDF → images and Strong pause in the background.
 
 ### 6.4 Audio
 
