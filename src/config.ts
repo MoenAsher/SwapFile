@@ -96,3 +96,9 @@ export function ffmpegCore(threads: 'mt' | 'st'): Core & { baseUrl: string } {
     baseUrl: `${FFMPEG_CORE_HOST}/${pkg}@${FFMPEG_CORE_VERSION}/dist/esm/`,
   }
 }
+
+/**
+ * Where vite.config.ts puts the files pdf.js fetches for itself. The version is in the path because
+ * they are cached for a year. It must match package.json; a unit test checks.
+ */
+export const PDFJS_ASSETS = '/assets/pdfjs-6.5.438/'

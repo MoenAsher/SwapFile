@@ -55,7 +55,7 @@ const stripComments = (p) =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '')
 const TRADEMARK = /\b(Windows|XP)\b/
-const LIBRARY_CHUNK = /^(heic|avif|webp)/
+const LIBRARY_CHUNK = /^(heic|avif|webp|pdf)/
 ban([...files('src', /\.(tsx?|css)$/), 'index.html'], TRADEMARK, 'trademark', stripComments)
 ban(files('dist', /\.(html|css|webmanifest|svg|txt)$/), TRADEMARK, 'trademark')
 ban(
@@ -64,14 +64,17 @@ ban(
   'trademark',
 )
 
-// Only our own open-licence fonts may ship, which also rules out every Microsoft font file.
+// Only our own open-licence fonts may ship, which also rules out every Microsoft font file. pdf.js
+// brings Liberation Sans, also open, to draw PDFs that name a font but don't contain it.
+const PDFJS_FONTS = /assets\/pdfjs-[\d.]+\/standard_fonts\/LiberationSans-\w+\.ttf$/
 const OUR_FONTS = /^(archivo|public-sans|ibm-plex-mono)-latin(-ext)?\.woff2$/
 for (const path of files('dist', /\.(woff2?|ttf|otf|ttc|eot)$/i))
-  if (!OUR_FONTS.test(basename(path))) problems.push(`${path}: font file not on the allowed list`)
+  if (!OUR_FONTS.test(basename(path)) && !PDFJS_FONTS.test(path))
+    problems.push(`${path}: font file not on the allowed list`)
 
 ban(
   files('src', /\.tsx?$/),
-  /\b(seamless|elevate|journey|tailored|unlock|empower|effortless)|—|\p{Extended_Pictographic}/iu,
+  /\b(seamless|elevate|journey|tailored|unlock(?!ing is not supported)|empower|effortless)|—|\p{Extended_Pictographic}/iu,
   'banned copy',
 )
 

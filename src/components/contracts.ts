@@ -1,5 +1,6 @@
 // Props for the shared chrome components. Types only.
 import type { ReactNode } from 'react'
+import type { PagePlan, PdfView } from '../engines/pdf/types'
 import type { Job } from '../queue/types'
 
 export interface AppWindowProps {
@@ -59,4 +60,18 @@ export interface FileRowProps {
   note?: string
   /** Buttons for a finished file: Save, Share, Preview. */
   actions?: ReactNode
+}
+
+/** A page in the grid. The id stays with it when it moves. */
+export interface GridPage extends PagePlan {
+  id: string
+}
+
+/** Thumbnails of a PDF's pages: select, reorder, turn, delete. Holds no pages of its own. */
+export interface PageGridProps {
+  view: PdfView
+  pages: GridPage[]
+  onChange: (pages: GridPage[]) => void
+  /** While a result is being made. */
+  disabled?: boolean
 }
