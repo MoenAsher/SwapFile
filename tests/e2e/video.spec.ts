@@ -302,10 +302,10 @@ test('the list stays still while files are looked into', async ({ page }) => {
         (b) => b.textContent === 'Clear list',
       )
       if (clear) seen.places.add(Math.round(clear.getBoundingClientRect().top + scrollY))
-      const engine = [...document.querySelectorAll('section')].find(
-        (s) => s.querySelector('h2')?.textContent === 'Video engine',
+      const title = [...document.querySelectorAll('h2')].find(
+        (h) => h.textContent === 'Video engine',
       )
-      seen.engine.add(engine?.querySelector('p')?.textContent ?? 'none')
+      seen.engine.add(title?.closest('section')?.querySelector('p')?.textContent ?? 'none')
       if (document.body.textContent!.includes('Looks combed')) seen.hints++
       requestAnimationFrame(look)
     }
