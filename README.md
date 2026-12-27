@@ -11,11 +11,12 @@ PDFs too. The work runs on your own device. There is no account, and installing 
   <img src="docs/screenshots/video.png" width="280" alt="Video page with two camera clips converted to MP4">
 </p>
 
-## Your files never leave your device
+## Your files stay yours
 
-There is no server that receives files and no tracking. The site is a set of static files. The first
-time you convert a video or a sound, the browser downloads the converter (about 10 MB) from the
-jsDelivr CDN and runs it on your device.
+Files are converted on your device. No server reads or stores them, and there is no tracking. The
+site is a set of static files, with one small script for a share that arrives before the app is ready
+(see Known limitations). The first time you convert a video or a sound, the browser downloads the
+converter (about 10 MB) from the jsDelivr CDN and runs it on your device.
 
 ## What it does
 
@@ -64,8 +65,9 @@ The checklist for testing all of this on real phones is in [`docs/TESTING.md`](d
 - Password-protected PDFs aren't supported.
 - iPhone and iPad can't share files into the app, because iOS has no share target for web apps.
 - Sharing from Android works once the app is installed. After clearing the site's data, open
-  Swapfile once online before sharing to it again. Until then the share would go to the web host,
-  which refuses it, instead of staying on the phone.
+  Swapfile once before sharing to it again. A share sent before that goes to the web host, which
+  answers by asking you to open the app. The files may briefly reach Cloudflare's edge in that case,
+  but are never read or stored.
 - The app may be offered for file types it can't use. It says so.
 
 ## Run it locally
@@ -93,7 +95,7 @@ Browser tests count one known Safari crash apart from real failures and log it t
 ## Built with
 
 React, TypeScript and Vite, with ffmpeg.wasm for video and audio, heic-to and jSquash for pictures, Zustand for
-state and Comlink for workers. It is hosted on Cloudflare Workers as static files. The specification
+state and Comlink for workers. It is hosted on Cloudflare Workers, nearly all of it as static files. The specification
 is in [`docs/converter-build-spec.md`](docs/converter-build-spec.md).
 
 ## Licence

@@ -49,8 +49,10 @@ marked **repeat** already passed on an iPhone in Chrome; do them again, but quic
       **New version ready** and **Restart to update.** Press **Restart**. If files are listed it
       asks **Restart to update?** first. The app reloads and the balloon is gone.
 - [ ] 18. Open **About**, press **Clear cached engines**, then **Clear**. The list under
-      **Engines on this device** says **Not downloaded yet**. Convert a camera clip: it downloads
-      again and works, and **About** says **On this device** for the engine.
+      **Engines on this device** says **Not downloaded yet**. Add a camera clip on **Videos**. A
+      window called **Video engine** fills up, then says **Ready** and stays there, and **Clear
+      list** and **Convert 1 file** don't move while it loads. Convert the clip. It works, and
+      **About** says **On this device** for the engine.
 
 ## Pictures
 
@@ -146,20 +148,25 @@ Home instead.**
       second window opens. Report it if the conversion stops without any question.
 - [ ] 53. In airplane mode, share a photo to **Swapfile**. It arrives.
 - [ ] 54. Close the app completely, then share a photo to **Swapfile**. The app opens with it.
+- [ ] 55. Last in this part. Leave the app installed. In Chrome, open the site, tap the icon left of
+      the address, then **Cookies and site data**, and delete the data. Don't open Swapfile. Share a
+      small photo to **Swapfile**: it says **Swapfile needs to be opened once before sharing to it.
+      Open it, then share your files again.** Open Swapfile, share the photo again, and this time it
+      arrives.
 
 ## Recovery and errors
 
-- [ ] 55. **Repeat.** In the browser, not the installed app, start a **720p** conversion and reload
+- [ ] 56. **Repeat.** In the browser, not the installed app, start a **720p** conversion and reload
       the page while it runs (accept the warning if one shows). A window says **Conversion
       interrupted** and names the file. Press **Re-add files** and pick it again: **Files added
       again** appears and **720p** is still chosen.
-- [ ] 56. On **Videos**, pick a photo (on Android, use **Show all files**). It says **This isn't a
+- [ ] 57. On **Videos**, pick a photo (on Android, use **Show all files**). It says **This isn't a
       video file. Try the Pictures or Audio tool.**
-- [ ] 57. On **Pictures**, pick `broken.jpg` with two real photos and convert. The broken one says
+- [ ] 58. On **Pictures**, pick `broken.jpg` with two real photos and convert. The broken one says
       **Failed** and **This file couldn't be read.** The other two end **Done**.
-- [ ] 58. In **Compress PDF**, convert `encrypted.pdf`. It says **This PDF is password-protected.
+- [ ] 59. In **Compress PDF**, convert `encrypted.pdf`. It says **This PDF is password-protected.
       Unlocking is not supported.**
-- [ ] 59. Start a **720p** conversion and press **Cancel** in the bottom bar. It stops at once, and
+- [ ] 60. Start a **720p** conversion and press **Cancel** in the bottom bar. It stops at once, and
       **Convert 1 file** is back. Press it again: it works.
 
 ## Sending the results back
