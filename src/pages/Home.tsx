@@ -48,8 +48,9 @@ export function Home() {
     }
     const { addDetected, hold } = useQueue.getState()
     for (const [tool, group] of groups) {
-      // A run would start these unasked, so the Video page checks their size first.
-      const midRun = tool === 'video' && useRuns.getState().startedAt.video !== undefined
+      // A run would start these unasked, so the tool's page checks their size first.
+      const midRun =
+        (tool === 'video' || tool === 'audio') && useRuns.getState().startedAt[tool] !== undefined
       if (midRun)
         hold(
           tool,

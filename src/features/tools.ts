@@ -15,6 +15,9 @@ export interface ToolDef {
   help?: string
 }
 
+/** The Video page's sixth format: the sound of each file, converted as on the Audio page. */
+export const AUDIO_ONLY = 'Audio only'
+
 const PDF = 'application/pdf,.pdf'
 const IMAGES = 'image/*,.heic,.heif,.avif'
 const pdfTool = (
@@ -41,7 +44,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     description: 'Camera clips to MP4, MOV and more',
     kinds: ['video'],
     accept: '.mts,.m2ts,.mkv,.avi,video/*',
-    outputs: ['MP4', 'MOV', 'MKV', 'WEBM', 'GIF'],
+    outputs: ['MP4', 'MOV', 'MKV', 'WEBM', 'GIF', AUDIO_ONLY],
     slow: ['WEBM'],
     help: 'Camera files are in PRIVATE/AVCHD/BDMV/STREAM on the SD card. Use a USB-C card reader.',
   },

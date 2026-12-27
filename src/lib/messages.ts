@@ -19,6 +19,15 @@ export function notVideoMessage(names: string[], alone: boolean): string {
   return `${what} Try the Pictures or Audio tool.`
 }
 
+/** The same for the Audio page, which takes videos too. */
+export function notAudioMessage(names: string[], alone: boolean): string {
+  const what =
+    names.length > 1
+      ? `${names.length} files aren't audio or video files.`
+      : `${alone ? 'This' : names[0]} isn't an audio or video file.`
+  return `${what} Try the Pictures or PDF tool.`
+}
+
 export function countFiles(n: number): string {
   return `${n} ${n === 1 ? 'file' : 'files'}`
 }

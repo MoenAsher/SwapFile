@@ -81,6 +81,25 @@ async function memoryWarning(page: Page) {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** An Audio page with one finished file, so its row has a player. */
+async function finishedAudio(page: Page) {
+  const buffer = readFileSync('tests/fixtures/tagged.mp3')
+  await page.goto('/audio')
+  await choose(page, { name: LONG.replace('MTS', 'mp3'), mimeType: '', buffer })
+  await page.getByRole('button', { name: 'Convert 1 file' }).click()
+  await expect(page.getByRole('button', { name: /^Save / })).toBeVisible({ timeout: 60_000 })
+}
+
+/** A Video page set to "Audio only", with the sound's settings and their Advanced box open. */
+async function audioOnly(page: Page) {
+  await videoWithFile(page)
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  if (await settings.isVisible()) await settings.click()
+  await page.getByRole('radio', { name: 'Audio only' }).check()
+  await page.locator('summary', { hasText: 'Advanced' }).click()
+  await settled(page)
+}
+
 /** Axe faults on the page as it stands. */
 async function faults(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -93,7 +112,9 @@ test.beforeEach(async ({ page, context }) => {
   problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(m.text())
+    // WebKit's own audio controls log this on any page with a player, ours or not.
+    if (m.type() === 'error' && !m.text().startsWith('Button failed to load, iconName = '))
+      problems.push(m.text())
   })
 })
 test.afterEach(() => expect(problems).toEqual([]))
@@ -144,6 +165,18 @@ test('Video with files, Advanced, Customise and the warning have no accessibilit
   expect(await faults(page, 'customise')).toEqual([])
   await memoryWarning(page)
   expect(await faults(page, 'warning')).toEqual([])
+})
+
+test('Audio with a finished file, Advanced and "Audio only" have no accessibility faults', async ({
+  page,
+}) => {
+  test.slow()
+  await finishedAudio(page)
+  expect(await faults(page, 'audio')).toEqual([])
+  await openAdvanced(page)
+  expect(await faults(page, 'audio advanced')).toEqual([])
+  await audioOnly(page)
+  expect(await faults(page, 'audio only')).toEqual([])
 })
 
 /** No sideways scrolling, and nothing to press that is under 48px, in every given size. */
@@ -200,6 +233,16 @@ test('the Video settings and dialogs fit at every size', async ({ page }) => {
   await fits(page, 'advanced')
   await memoryWarning(page)
   await fits(page, 'warning')
+})
+
+test('Audio and "Audio only" fit at every size', async ({ page }) => {
+  test.slow()
+  await finishedAudio(page)
+  await fits(page, 'audio')
+  await openAdvanced(page)
+  await fits(page, 'audio advanced')
+  await audioOnly(page)
+  await fits(page, 'audio only')
 })
 
 test('Home sends mixed files to the right tools', async ({ page }) => {

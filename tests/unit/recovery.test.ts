@@ -9,14 +9,16 @@ import {
 } from '../../src/features/media/recovery'
 import { isWebKit } from '../../src/features/media/saferMode'
 import type { Runner } from '../../src/queue/contracts'
-import { batchVideo, setBatchVideo } from '../../src/queue/settings'
+import { cancelRun, startRun } from '../../src/queue/scheduler'
+import { batchAudio, batchVideo, setBatchAudio, setBatchVideo } from '../../src/queue/settings'
 import { useQueue } from '../../src/queue/store'
 
 const context = { signal: new AbortController().signal, onProgress: () => {} }
 const jobs = () => useQueue.getState().jobs
-const add = (...names: string[]) =>
+const add = (...names: string[]) => addTo('video', ...names)
+const addTo = (tool: 'video' | 'audio', ...names: string[]) =>
   useQueue.getState().addDetected(
-    'video',
+    tool,
     names.map((name) => ({
       file: new File([name], name),
       detected: { kind: 'video', format: 'mts' },
@@ -24,16 +26,20 @@ const add = (...names: string[]) =>
   )
 const DEFAULTS = batchVideo()
 const small = { ...DEFAULTS, preset: 'smaller' as const, format: 'MOV' }
+const AUDIO = batchAudio()
+const VOICE = { ...AUDIO, preset: 'voice' as const, format: 'M4A' }
+const never: Runner = () => new Promise(() => {})
 
 /** Starts the first file and stops there: what is stored is what a crash would leave. */
 function crashDuring(batch = small) {
-  void withRecovery(() => new Promise(() => {}), batch)(jobs()[0]!, context)
+  void withRecovery(never, { tool: 'video', batch })(jobs()[0]!, context)
 }
 
 beforeEach(() => {
   localStorage.clear()
   useQueue.setState({ jobs: [] })
   setBatchVideo(DEFAULTS)
+  setBatchAudio(AUDIO)
 })
 
 describe('the entry', () => {
@@ -51,6 +57,7 @@ describe('the entry', () => {
         { name: 'a.mts', size: 5 },
         { name: 'b.mts', size: 5, settings: DEFAULTS },
       ],
+      tool: 'video',
       batch: small,
       done: 1,
     })
@@ -63,7 +70,10 @@ describe('the entry', () => {
       during = readUnfinished()
       return runner(job, ctx)
     }
-    await withRecovery(watched, small)(jobs()[0]!, { ...context, signal }).catch(() => {})
+    await withRecovery(watched, { tool: 'video', batch: small })(jobs()[0]!, {
+      ...context,
+      signal,
+    }).catch(() => {})
     return { during, after: readUnfinished() }
   }
 
@@ -99,7 +109,8 @@ describe('the entry', () => {
       throw new Error('blocked')
     })
     const result = { blob: new Blob(), ext: 'mp4' }
-    expect(await withRecovery(async () => result, small)(jobs()[0]!, context)).toBe(result)
+    const run = withRecovery(async () => result, { tool: 'video', batch: small })
+    expect(await run(jobs()[0]!, context)).toBe(result)
     blocked.mockRestore()
   })
 
@@ -114,6 +125,62 @@ describe('the entry', () => {
     crashDuringWith(text)
     expect(readUnfinished()).toBeNull()
   })
+})
+
+describe('audio runs', () => {
+  const audioRun = (runner: Runner) => withRecovery(runner, { tool: 'audio', batch: VOICE })
+
+  it('say which tool they were, and get their settings and files back', () => {
+    addTo('audio', 'a.mp3')
+    const own = { ...VOICE, format: 'WAV' }
+    useQueue.getState().updateJob(jobs()[0]!.id, { settings: own })
+    void audioRun(never)(jobs()[0]!, context)
+    const unfinished = readUnfinished()!
+    expect(unfinished).toMatchObject({ tool: 'audio', batch: VOICE })
+
+    useQueue.setState({ jobs: [] })
+    addTo('audio', 'a.mp3')
+    restoreSettings(unfinished)
+    restoreCustomSettings(unfinished, [jobs()[0]!.file])
+    expect(batchAudio()).toEqual(VOICE)
+    expect(batchVideo()).toEqual(DEFAULTS)
+    expect(jobs()[0]!.settings).toEqual(own)
+  })
+
+  it("leave a video run's entry alone, and the other way round", async () => {
+    add('v.mts')
+    addTo('audio', 'a.mp3')
+    crashDuring()
+    const result = { blob: new Blob(), ext: 'mp3' }
+    await audioRun(async () => result)(jobs()[1]!, context)
+    expect(readUnfinished()).toMatchObject({ tool: 'video', files: [{ name: 'v.mts' }] })
+
+    await withRecovery(async () => result, { tool: 'video', batch: small })(jobs()[0]!, context)
+    void audioRun(never)(jobs()[1]!, context)
+    expect(readUnfinished()).toMatchObject({ tool: 'audio', files: [{ name: 'a.mp3' }] })
+  })
+
+  it('are written down while they wait behind a video run, until they are stopped', () => {
+    add('v.mts')
+    addTo('audio', 'a.mp3')
+    const video = withRecovery(never, { tool: 'video', batch: small })
+    void startRun('video', video)
+    void startRun('audio', audioRun(never))
+    const stored = () => Object.values({ ...localStorage }).join()
+    expect(stored()).toContain('v.mts')
+    expect(stored()).toContain('a.mp3')
+    cancelRun('audio')
+    expect(stored()).not.toContain('a.mp3')
+    cancelRun('video')
+    useQueue.setState({ jobs: [] })
+  })
+})
+
+it('drops an entry from the version before audio', () => {
+  const old = { files: [{ name: 'a.mts', size: 1 }], batch: DEFAULTS, done: 0 }
+  localStorage.setItem('unfinished-video-1', JSON.stringify(old))
+  expect(readUnfinished()).toBeNull()
+  expect(localStorage.length).toBe(0)
 })
 
 /** Leaves this in the entry's place. */

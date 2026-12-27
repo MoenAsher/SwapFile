@@ -1,0 +1,30 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ink-2);
+  border-radius: var(--radius);
+  background: var(--bevel-lo);
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--err);
+}
+
+.problem {
+  color: var(--err);
+  font-size: var(--step--1);
+}

@@ -7,13 +7,14 @@ interface Props {
   slow?: string[]
   value: string | undefined
   onChange: (format: string) => void
+  label?: string
 }
 
-export function FormatPicker({ formats, slow, value, onChange }: Props) {
+export function FormatPicker({ formats, slow, value, onChange, label = 'Convert to' }: Props) {
   const name = useId()
   return (
     <fieldset className={styles.picker}>
-      <legend>Convert to</legend>
+      <legend>{label}</legend>
       <div className={styles.segments}>
         {formats.map((f) => (
           <label key={f}>
