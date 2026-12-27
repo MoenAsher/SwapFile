@@ -3,12 +3,14 @@ import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 import { ConversionError } from '../../../lib/errors'
 import { rangeLabel, type PageRange } from '../../../lib/pageRanges'
 import type { PagePlan, PdfPart, PdfResult, SplitMode } from '../types'
-import { flattenForm } from './forms'
+import { adoptFields, flattenForm } from './forms'
 import { breathe, named, openPdf, savePdf } from './load'
 import { narrowResources } from './resources'
 import type { Tools } from './run'
 
 const name = (key: string) => PDFName.of(key)
+/** Actions that name nothing inside the document. Others can lead to a page. */
+const HARMLESS = ['URI', 'GoToR', 'Launch', 'Named'].map(name)
 
 /**
  * Cuts the references from a page to other pages. A copy would take those pages along, so that a
@@ -17,17 +19,18 @@ const name = (key: string) => PDFName.of(key)
 function detach(doc: PDFDocument): void {
   for (const page of doc.getPages()) {
     page.node.delete(name('B'))
+    page.node.delete(name('AA'))
     const annotations = page.node.lookup(name('Annots'))
     if (!(annotations instanceof PDFArray)) continue
     for (let i = 0; i < annotations.size(); i++) {
       const annotation = annotations.lookup(i)
       if (!(annotation instanceof PDFDict)) continue
-      annotation.delete(name('P'))
-      if (annotation.lookup(name('Subtype')) !== name('Link')) continue
-      annotation.delete(name('Dest'))
+      for (const key of ['P', 'Dest', 'AA', 'PA']) annotation.delete(name(key))
       const action = annotation.lookup(name('A'))
-      if (action instanceof PDFDict && action.lookup(name('S')) === name('GoTo'))
-        annotation.delete(name('A'))
+      const type = action instanceof PDFDict ? action.lookup(name('S')) : undefined
+      if (action instanceof PDFDict && type instanceof PDFName && HARMLESS.includes(type))
+        action.delete(name('Next'))
+      else annotation.delete(name('A'))
     }
   }
 }
@@ -62,6 +65,7 @@ export async function merge({ onProgress }: Tools, files: File[]): Promise<PdfRe
     })
     onProgress(((i + 1) / files.length) * 90)
   }
+  adoptFields(merged)
   return { blob: await savePdf(merged) }
 }
 
@@ -91,6 +95,7 @@ export async function split(
       source,
       Array.from({ length: to - from + 1 }, (_, n) => from - 1 + n),
     )
+    adoptFields(doc)
     made.push({ label: rangeLabel(range), blob: await savePdf(doc) })
     onProgress(((i + 1) / ranges.length) * 100)
   }
@@ -113,6 +118,7 @@ export async function organize(
     const turned = page.getRotation().angle + (plan[i]?.turn ?? 0)
     page.setRotation(degrees(((turned % 360) + 360) % 360))
   }
+  adoptFields(doc)
   onProgress(70)
   return { blob: await savePdf(doc) }
 }

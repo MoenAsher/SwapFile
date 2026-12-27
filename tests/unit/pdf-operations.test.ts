@@ -302,12 +302,73 @@ describe('what a field shows is what gets drawn', () => {
     expect(run!.y).toBeLessThan(162)
   })
 
-  it('keeps the stored appearance when the value has letters outside the font', async () => {
+  it('keeps a value with letters outside the font as a field, for the reader to draw', async () => {
     const { doc, field, appearance } = await form()
     appearance('BT /F0 12 Tf 2 10 Td (stored) Tj ET', { BBox: [0, 0, 300, 32] })
-    field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('你'))
+    field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('Łukasz Żółć'))
     doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
-    expect((await merged(doc)).map((r) => r.str)).toEqual(['stored'])
+    const file = await saved(doc, 'form.pdf')
+    const twice = [1, 1].map((page) => ({ page, turn: 0 as const }))
+    const [part] = await perform('split', [file, { by: 'every', pages: 1 }])
+    for (const [blob, pages] of [
+      [(await perform('merge', [[file, file]])).blob, 2],
+      // The same page twice shares its one field.
+      [(await perform('organize', [file, twice])).blob, 1],
+      [part!.blob, 1],
+    ] as const) {
+      const out = await load(blob)
+      const form = out.getForm()
+      expect(form.acroForm.dict.lookup(PDFName.of('NeedAppearances'))).toBe(PDFBool.True)
+      expect(form.getFields().map((f) => f.getName())).toEqual(
+        Array.from({ length: pages }, (_, i) => `field-${i + 1}`),
+      )
+      for (const f of form.getFields())
+        expect(form.getTextField(f.getName()).getText()).toBe('Łukasz Żółć')
+      expect(await latin1(blob)).not.toContain('SwapfileKept')
+      await withPdf(blob, async (pdf) => {
+        const [widget] = await (await pdf.getPage(pages)).getAnnotations()
+        expect(widget).toMatchObject({ fieldValue: 'Łukasz Żółć' })
+        const { fnArray } = await (await pdf.getPage(pages)).getOperatorList()
+        expect(fnArray).toContain(OPS.showText)
+      })
+    }
+  })
+
+  it('goes by the state of a checkbox, also when appearances are stale', async () => {
+    const doc = await PDFDocument.create()
+    const box = doc.getForm().createCheckBox('agree')
+    box.addToPage(doc.addPage([200, 200]), { x: 20, y: 20, width: 20, height: 20 })
+    const drawn = async () => {
+      const { blob } = await perform('merge', [[await saved(doc, 'box.pdf')]])
+      return withPdf(blob, async (pdf) => (await (await pdf.getPage(1)).getOperatorList()).fnArray)
+    }
+    await doc.flush()
+    const empty = await drawn()
+    box.check()
+    expect(await drawn()).not.toEqual(empty)
+    box.acroField.getWidgets()[0]!.dict.set(PDFName.of('AS'), PDFName.of('Off'))
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    expect(await drawn()).toEqual(empty)
+  })
+
+  it('trusts the value over the state of a radio button when appearances are stale', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([200, 200])
+    const group = doc.getForm().createRadioGroup('pick')
+    group.addOptionToPage('a', page, { x: 20, y: 20, width: 20, height: 20 })
+    group.addOptionToPage('b', page, { x: 120, y: 20, width: 20, height: 20 })
+    group.select('b')
+    await doc.flush()
+    const drawn = async () => {
+      const { blob } = await perform('merge', [[await saved(doc, 'radio.pdf')]])
+      return withPdf(blob, async (pdf) => (await (await pdf.getPage(1)).getOperatorList()).fnArray)
+    }
+    const right = await drawn()
+    for (const { dict } of group.acroField.getWidgets())
+      dict.set(PDFName.of('AS'), PDFName.of('Off'))
+    expect(await drawn()).not.toEqual(right)
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    expect(await drawn()).toEqual(right)
   })
 
   const at = (runs: Awaited<ReturnType<typeof merged>>) =>
@@ -450,6 +511,79 @@ describe('pages that share one list of resources', () => {
       true,
       false,
     ])
+  })
+
+  it('keeps a colour space that another one is built on', async () => {
+    const doc = await PDFDocument.load(await (await shared()).arrayBuffer())
+    const { context } = doc
+    const [page] = doc.getPages()
+    const resources = page!.node.Resources()!
+    resources.set(
+      PDFName.of('ColorSpace'),
+      context.obj({
+        Idx: ['Indexed', 'Base', 0, PDFHexString.of('00ff00')],
+        Base: ['CalRGB', { WhitePoint: [0.95, 1, 1.09] }],
+        Other: ['CalGray', { WhitePoint: [0.95, 1, 1.09] }],
+      }),
+    )
+    page!.node.set(
+      PDFName.of('Contents'),
+      context.register(context.stream('/Idx cs 0 sc 0 0 50 50 re f')),
+    )
+    const file = await saved(doc, 'indexed.pdf')
+    const { blob } = await perform('organize', [file, [{ page: 1, turn: 0 }]])
+    const kept = (await load(blob)).getPage(0).node.Resources()!.lookup(PDFName.of('ColorSpace'))
+    expect((kept as PDFDict).keys().map(String)).toEqual(['/Idx', '/Base'])
+  })
+
+  it.each<[string, (to: PDFRef) => { page?: object; annotation?: object }]>([
+    [
+      'a link’s next action',
+      (to) => ({
+        annotation: {
+          Subtype: 'Link',
+          A: {
+            S: 'URI',
+            URI: PDFString.of('https://example.com'),
+            Next: { S: 'GoTo', D: [to, 'Fit'] },
+          },
+        },
+      }),
+    ],
+    [
+      'a link’s other actions',
+      (to) => ({
+        annotation: { Subtype: 'Link', AA: { E: { S: 'GoTo', D: [to, 'Fit'] } } },
+      }),
+    ],
+    ['a stamp', (to) => ({ annotation: { Subtype: 'Stamp', A: { S: 'GoTo', D: [to, 'Fit'] } } })],
+    [
+      'a field without a form',
+      (to) => ({
+        annotation: { Subtype: 'Widget', A: { S: 'GoTo', D: [to, 'Fit'] } },
+      }),
+    ],
+    ['the page’s own actions', (to) => ({ page: { O: { S: 'GoTo', D: [to, 'Fit'] } } })],
+  ])('leaves a page behind that %s leads to', async (_name, make) => {
+    const doc = await PDFDocument.load(await (await shared()).arrayBuffer())
+    const [one, two] = doc.getPages()
+    const { page, annotation } = make(two!.ref)
+    if (page)
+      one!.node.set(PDFName.of('AA'), doc.context.obj(page as object as Record<string, never>))
+    if (annotation)
+      one!.node.set(
+        PDFName.of('Annots'),
+        doc.context.obj([
+          { Type: 'Annot', Rect: [0, 0, 9, 9], ...annotation } as object as Record<string, never>,
+        ]),
+      )
+    const file = await saved(doc, 'leads.pdf')
+    const { blob } = await perform('organize', [file, [{ page: 1, turn: 0 }]])
+    expect(await holds(blob, 2)).toBe(false)
+    if (_name.includes('next')) {
+      const [link] = await withPdf(blob, async (pdf) => (await pdf.getPage(1)).getAnnotations())
+      expect(link!.url).toBe('https://example.com/')
+    }
   })
 
   it('keeps everything for a page whose content cannot be read', async () => {

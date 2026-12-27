@@ -101,7 +101,12 @@ function visit(object: PDFObject | undefined, used: Set<string>, seen: Seen): vo
   const inside = seen.inside.get(used) ?? new Set<PDFObject>()
   if (!object || inside.has(object)) return
   seen.inside.set(used, inside.add(object))
-  if (object instanceof PDFStream) {
+  // A colour space can be built on another one, by name.
+  if (object instanceof PDFArray) {
+    for (const [i, item] of object.asArray().entries())
+      if (item instanceof PDFName) used.add(item.decodeText())
+      else visit(object.lookup(i), used, seen)
+  } else if (object instanceof PDFStream) {
     const { dict } = object
     // A form, or a tiling pattern. Pictures and other streams draw nothing by name.
     if (dict.lookup(name('Subtype')) === name('Form') || dict.has(name('PatternType')))
