@@ -13,6 +13,8 @@ const MT_START_LIMIT = 15_000
 const ST_START_LIMIT = 60_000
 /** A download that sends nothing for this long is given up. */
 const STALL_LIMIT = 30_000
+/** Safari's storage can leave a call unanswered, so a stored file isn't waited for for ever. */
+const LOOKUP_LIMIT = 10_000
 
 export type FFmpegCore = Pick<
   FFmpeg,
@@ -38,6 +40,8 @@ export interface LoaderDeps {
   /** Address of the built ffmpeg.worker.ts. */
   workerUrl: string
   fetch(url: string, init: { signal: AbortSignal }): Promise<Response>
+  /** Where downloaded files are kept between visits. May fail where storage is blocked. */
+  cache(): Promise<Pick<Cache, 'match' | 'put' | 'delete'>>
   /** Whether threads can be used. */
   isolated(): boolean
   /** May throw, as localStorage does when storage is blocked. */
@@ -59,7 +63,7 @@ interface Downloaded {
 /** Owns the one core: downloading it, starting it, and stopping it. */
 export function createLoader(deps: LoaderDeps) {
   const listeners = new Set<(status: EngineStatus) => void>()
-  const cache = new Map<string, Blob>()
+  const held = new Map<string, Blob>()
   const disposal = new AbortController()
   let status: EngineStatus = { state: 'idle' }
   let core: LoadedCore | null = null
@@ -92,6 +96,47 @@ export function createLoader(deps: LoaderDeps) {
     }
   }
 
+  async function matches(blob: Blob, sha256: string): Promise<boolean> {
+    const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+    const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+    return hex.join('') === sha256
+  }
+
+  /** The stored copy, if there is a sound one and storage answers. */
+  async function stored(url: string, sha256: string, type: string): Promise<Blob | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<null>((resolve) => (timer = setTimeout(resolve, LOOKUP_LIMIT, null)))
+    try {
+      return await Promise.race([lookUp(url, sha256, type), late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** A damaged copy is removed. */
+  async function lookUp(url: string, sha256: string, type: string): Promise<Blob | null> {
+    try {
+      const cache = await deps.cache()
+      const found = await cache.match(url)
+      if (!found) return null
+      const blob = new Blob([await found.arrayBuffer()], { type })
+      if (await matches(blob, sha256)) return blob
+      await cache.delete(url)
+    } catch {
+      // Blocked storage, or a copy that can't be read: download it.
+    }
+    return null
+  }
+
+  async function store(url: string, blob: Blob) {
+    try {
+      const cache = await deps.cache()
+      await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type } }))
+    } catch {
+      // Full or blocked storage never stops a conversion.
+    }
+  }
+
   async function fetchChecked(
     url: string,
     sha256: string,
@@ -120,9 +165,7 @@ export function createLoader(deps: LoaderDeps) {
         received(value.length)
       }
       const blob = new Blob(parts, { type })
-      const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
-      if (hex.join('') !== sha256) throw new Error(`${url}: the SHA-256 doesn't match.`)
+      if (!(await matches(blob, sha256))) throw new Error(`${url}: the SHA-256 doesn't match.`)
       return blob
     } finally {
       clearTimeout(timer)
@@ -135,21 +178,31 @@ export function createLoader(deps: LoaderDeps) {
     const { baseUrl, downloadMB, js, wasm, worker } = ffmpegCore(mode)
     const files = [js, wasm, ...(worker ? [worker] : [])]
     const total = files.reduce((sum, f) => sum + f.bytes, 0)
-    let loaded = files.reduce((sum, f) => sum + (cache.has(baseUrl + f.file) ? f.bytes : 0), 0)
+    const typeOf = (file: string) =>
+      file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
+    // What an earlier visit stored is found first, so that only the rest counts as downloading.
+    for (const { file, sha256 } of files) {
+      const url = baseUrl + file
+      const found = !held.has(url) && (await stored(url, sha256, typeOf(file)))
+      if (found) held.set(url, found)
+    }
+    if (disposal.signal.aborted) throw disposed()
+    let loaded = files.reduce((sum, f) => sum + (held.has(baseUrl + f.file) ? f.bytes : 0), 0)
     const report = () =>
       setStatus({ state: 'downloading', loaded: Math.min(loaded, total), total, downloadMB })
     if (loaded < total) report()
 
     const get = async ({ file, sha256 }: { file: string; sha256: string }) => {
       const url = baseUrl + file
-      const cached = cache.get(url)
-      if (cached) return cached
-      const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
-      const blob = await fetchChecked(url, sha256, type, (bytes) => {
+      const already = held.get(url)
+      if (already) return already
+      const blob = await fetchChecked(url, sha256, typeOf(file), (bytes) => {
         loaded += bytes
         report()
       })
-      cache.set(url, blob)
+      held.set(url, blob)
+      // Not waited for: the conversion doesn't need the copy.
+      void store(url, blob)
       return blob
     }
     try {
@@ -260,7 +313,7 @@ export function createLoader(deps: LoaderDeps) {
     dispose() {
       disposal.abort()
       reset()
-      cache.clear()
+      held.clear()
       listeners.clear()
     },
   }

@@ -110,6 +110,8 @@ const pwa = VitePWA({
   injectRegister: false,
   manifest,
   injectManifest: {
+    // One classic script: not every browser runs a module as a service worker.
+    rollupFormat: 'iife',
     globPatterns: ['**/*.{html,js,mjs,css,wasm,woff2,svg,png,webmanifest}'],
     globIgnores: [`${PDFJS_ASSETS.slice(1)}**`, 'sw.js'],
     // Their names hold a hash of the content.
