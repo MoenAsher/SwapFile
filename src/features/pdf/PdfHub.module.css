@@ -3,6 +3,41 @@
   gap: var(--space-5);
 }
 
+/* Kept in the page when empty, so that what it says next is announced. */
+.status:empty {
+  position: absolute;
+}
+
+.waiting {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.waiting li {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+}
+
+.waiting span,
+.refuses {
+  color: var(--ink-2);
+}
+
+.refuses {
+  font-size: var(--step--1);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.group h2 {
+  font-size: var(--step-1);
+}
+
 /* Sunken panel: the bevel turned inside out. */
 .list {
   display: grid;

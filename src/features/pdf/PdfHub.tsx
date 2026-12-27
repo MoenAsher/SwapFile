@@ -1,31 +1,80 @@
+import { useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AppWindow } from '../../components/AppWindow'
+import { formatBytes } from '../../lib/filenames'
 import { useQueue } from '../../queue/store'
-import { PDF_TOOLS, TOOLS } from '../tools'
+import type { PdfToolId } from '../../queue/types'
+import { TOOLS } from '../tools'
 import styles from './PdfHub.module.css'
+import { clearTask, useTasks } from './task'
+
+const GROUPS: [heading: string, tools: PdfToolId[]][] = [
+  ['Pages', ['pdf/merge', 'pdf/split', 'pdf/organize']],
+  ['Pictures', ['pdf/from-images', 'pdf/to-images']],
+  ['Size and marks', ['pdf/compress', 'pdf/number', 'pdf/watermark']],
+]
 
 export default function PdfHub() {
   const navigate = useNavigate()
-  const waiting = useQueue((s) => s.jobs.filter((j) => j.tool === 'pdf').length)
+  const jobs = useQueue((s) => s.jobs)
+  const waiting = jobs.filter((j) => j.tool === 'pdf')
+  const status = useRef<HTMLParagraphElement>(null)
+
+  /** Organize works on one file, so the waiting one takes the place of the last one. */
+  function pick(id: PdfToolId) {
+    if (id !== 'pdf/organize' || !waiting.length) return
+    if (useTasks.getState()[id]?.status === 'running') return
+    clearTask(id)
+    useQueue.getState().clearTool(id)
+  }
 
   return (
     <AppWindow title={TOOLS.pdf.heading} onClose={() => void navigate('/')}>
       <div className={styles.page}>
-        {waiting > 0 && (
-          <p role="status">
-            {waiting === 1 ? '1 PDF is' : `${waiting} PDFs are`} ready. What do you want to do?
-          </p>
+        <p ref={status} role="status" tabIndex={-1} className={styles.status}>
+          {waiting.length > 0 &&
+            `${waiting.length === 1 ? '1 PDF is' : `${waiting.length} PDFs are`} ready. What do you want to do?`}
+        </p>
+        {waiting.length > 0 && (
+          <div className={styles.waiting}>
+            <ul aria-label="Waiting PDFs">
+              {waiting.map((job) => (
+                <li key={job.id}>
+                  {job.file.name} <span>{formatBytes(job.file.size)}</span>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                // This button goes away with the list.
+                status.current?.focus()
+                useQueue.getState().clearTool('pdf')
+              }}
+            >
+              Clear waiting PDFs
+            </button>
+          </div>
         )}
-        <ul className={styles.list}>
-          {PDF_TOOLS.map((id) => (
-            <li key={id}>
-              <Link to={TOOLS[id].path}>
-                <span className={styles.label}>{TOOLS[id].label}</span>
-                <span className={styles.description}>{TOOLS[id].description}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {GROUPS.map(([heading, tools]) => (
+          <section key={heading} className={styles.group}>
+            <h2>{heading}</h2>
+            <ul className={styles.list}>
+              {tools.map((id) => (
+                <li key={id}>
+                  <Link to={TOOLS[id].path} onClick={() => pick(id)}>
+                    <span className={styles.label}>{TOOLS[id].label}</span>
+                    <span className={styles.description}>{TOOLS[id].description}</span>
+                    {waiting.length > 0 && !TOOLS[id].kinds.includes('pdf') && (
+                      <span className={styles.refuses}>Takes pictures only, not PDFs.</span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </AppWindow>
   )
