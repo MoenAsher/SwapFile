@@ -11,6 +11,8 @@
 
 .files {
   display: grid;
+  /* Without this, a long line in a child, such as a log, would widen the whole page. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-4);
   min-width: 0;
