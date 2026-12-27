@@ -287,6 +287,14 @@ test('the skip link and the navigation move the focus where they say', async ({
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
 
+/** It goes by itself after a while, which would change the tab order in the middle of a walk. */
+async function dismissToast(page: Page) {
+  const dismiss = button(page, 'Dismiss: Conversion complete')
+  // By script, and only if it is still there.
+  for (const toast of await dismiss.all()) await toast.dispatchEvent('click').catch(() => {})
+  await expect(dismiss).toHaveCount(0)
+}
+
 test('Video with a finished clip and its dialogs', async ({ page, browserName }) => {
   test.setTimeout(240_000)
   const webkit = browserName === 'webkit'
@@ -298,6 +306,7 @@ test('Video with a finished clip and its dialogs', async ({ page, browserName })
   await button(page, 'Convert 1 file').press('Enter')
   await expect(button(page, 'Save sample.mp4')).toBeVisible(SLOW)
   await expect(button(page, 'Convert again')).toBeFocused()
+  await dismissToast(page)
   await scan(page, 'video finished')
   await walk(page, 'video finished', webkit)
   await settingsSheet(page, 'video', webkit)
@@ -356,6 +365,7 @@ test('Audio with a finished file', async ({ page, browserName }) => {
   await scanSettings(page, 'audio')
   await button(page, 'Convert 1 file').press('Enter')
   await expect(button(page, /^Save /)).toBeVisible(SLOW)
+  await dismissToast(page)
   await scan(page, 'audio finished')
   await walk(page, 'audio finished', webkit)
   await settingsSheet(page, 'audio', webkit)

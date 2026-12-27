@@ -101,6 +101,20 @@ test.describe('through the service worker', () => {
     expectNothingSent(host)
   })
 
+  test('a reload brings back neither the files nor what was said about them', async ({
+    page,
+    host,
+  }) => {
+    await install(page, host)
+    const [clip, pdf] = [file('sample.mts', UNTYPED), file('alpha.pdf', 'application/pdf')]
+    await share(page, clip, { ...clip, name: 'two.mts' }, pdf)
+    const note = page.getByText('1 file is waiting in PDFs.')
+    await expect(note).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('No files yet.')).toBeVisible()
+    await expect(note).toHaveCount(0)
+  })
+
   test('the shared page leaves no history behind', async ({ page, host }) => {
     await install(page, host)
     await share(page, file('sample.mts', 'video/mp2t'))

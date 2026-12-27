@@ -21,9 +21,14 @@ export default function About() {
       </p>
       <h2>Privacy</h2>
       <p>
-        There is no server that receives your files, no account and no tracking. The video and audio
-        engine comes from jsDelivr, a public file host. It sees your IP address, as any site you
-        visit does, and never a file.
+        No server reads or stores your files, and there is no account and no tracking. The video and
+        audio engine comes from jsDelivr, a public file host. It sees your IP address, as any site
+        you visit does, and never a file.
+      </p>
+      <p>
+        There is one exception, on Android. If you clear this site's data and then share a file to{' '}
+        {APP_NAME} before opening it again, the file may briefly reach Cloudflare, which hosts the
+        site. It is turned away there, and never read or stored.
       </p>
       <Engines />
       {/* Below the first screen: the browser's offer to install comes late and would push text down. */}

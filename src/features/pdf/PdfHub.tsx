@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useRef } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useNotice } from '../../app/useNotice'
 import { AppWindow } from '../../components/AppWindow'
 import { formatBytes } from '../../lib/filenames'
 import { useQueue } from '../../queue/store'
@@ -19,9 +20,8 @@ export default function PdfHub() {
   const jobs = useQueue((s) => s.jobs)
   const waiting = jobs.filter((j) => j.tool === 'pdf')
   const status = useRef<HTMLParagraphElement>(null)
-  const location = useLocation()
   // What Home couldn't use, or put elsewhere.
-  const [notice] = useState(() => (location.state as { notice?: string } | null)?.notice ?? '')
+  const notice = useNotice()
 
   return (
     <AppWindow title={TOOLS.pdf.heading} onClose={() => void navigate('/')}>

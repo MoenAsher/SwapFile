@@ -119,12 +119,25 @@ test('a PDF that needs a font it never used before is drawn without a network', 
   await install(page, host, '/pdf/to-images')
   await convert('alpha.pdf')
   // About is what tells people that it's ready.
-  await expect(async () => {
-    await page.goto(`${host.url}/about`)
-    await expect(page.getByText('Showing and converting PDF pagesOn this device')).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass(SLOW)
+  const PDF = 'Showing and converting PDF pages'
+  const kept = () =>
+    expect(async () => {
+      await page.getByRole('link', { name: 'Swapfile', exact: true }).click()
+      await page.getByRole('link', { name: 'About', exact: true }).click()
+      await expect(page.getByText(`${PDF}On this device`)).toBeVisible({ timeout: 1000 })
+    }).toPass(SLOW)
+  await kept()
+
+  // Cleared, and used again without a reload.
+  await button(page, 'Clear cached engines').click()
+  await button(page, 'Clear').click()
+  await expect(page.getByText(`${PDF}Not downloaded yet`)).toBeVisible()
+  await page.getByRole('link', { name: 'Swapfile', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'PDFs' }).click()
+  await page.getByRole('link', { name: 'PDF to images' }).click()
+  await button(page, 'Convert again').click()
+  await expect(button(page, /^Save /)).toBeVisible(SLOW)
+  await kept()
 
   await goOffline(context, host)
   await page.goto(`${host.url}/pdf/to-images`)

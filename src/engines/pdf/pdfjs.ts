@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { PDFJS_ASSETS } from '../../config'
 import { ConversionError, UNREADABLE } from '../../lib/errors'
+import { ENGINE_CACHE } from '../../pwa/caches'
 import type { WorkerMessage } from '../../pwa/messages'
 import { ENCRYPTED } from './types'
 
@@ -95,22 +96,27 @@ export function toPdfError(error: unknown, signal?: AbortSignal): Error {
   return new ConversionError(UNREADABLE, `${name}: ${message}`)
 }
 
-let kept = false
 /**
- * Has the service worker keep everything pdf.js may ever need, about 3 MB, the first time a PDF is
- * opened. A font missing offline would leave a page blank without an error.
+ * Has the service worker keep everything pdf.js may ever need, about 3 MB, unless it is there. A font
+ * missing offline would leave a page blank without an error.
  */
 async function keepData() {
-  if (kept || !('serviceWorker' in navigator)) return
-  kept = true
+  if (!('serviceWorker' in navigator)) return
   const { active } = await navigator.serviceWorker.ready
-  const urls = __PDFJS_FILES__.map((file) => location.origin + PDFJS_ASSETS + file)
+  // Looked up each time: the user may have cleared the engines, or the last try may have failed.
+  const cached = new Set((await (await caches.open(ENGINE_CACHE)).keys()).map((r) => r.url))
+  // Its own script too: after a clear, Safari takes that from memory, past the service worker.
+  const urls = [workerUrl, ...__PDFJS_FILES__.map((file) => PDFJS_ASSETS + file)]
+    .map((path) => new URL(path, location.origin).href)
+    .filter((url) => !cached.has(url))
+  if (!urls.length) return
   active?.postMessage({ type: 'keep-engines', urls } satisfies WorkerMessage)
 }
 
 /** Close it with `doc.loadingTask.destroy()`, which also stops its worker. */
 export async function openPdf(file: Blob, signal: AbortSignal): Promise<PDFDocumentProxy> {
-  void keepData()
+  // Blocked storage keeps nothing, and stops nothing.
+  keepData().catch(() => {})
   let task: ReturnType<typeof getDocument> | undefined
   try {
     const data = new Uint8Array(await abortable(file.arrayBuffer(), signal))

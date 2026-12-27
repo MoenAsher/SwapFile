@@ -56,9 +56,9 @@ marked **repeat** already passed on an iPhone in Chrome; do them again, but quic
 
 ## Pictures
 
-- [ ] 19. **Pictures**, **Choose files**, pick a photo, **Convert 1 file**. Then **Share** and, in
-      the share sheet, **Save Image** (**iPhone only**) or **Save** and look in Downloads
-      (**Android only**). The photo is in your gallery.
+- [ ] 19. **Pictures**, **Choose files**, pick a photo, **Convert 1 file**. On an iPhone,
+      press **Share**, then **Save Image** in the sheet that opens: the photo is in Photos. On
+      Android, press **Save** under the file: the photo is in Downloads and in your gallery.
 - [ ] 20. Pick 20 photos at once and press **Convert 20 files**. All end **Done**, the page still
       scrolls while it works, and **Download all (.zip)** gives one file holding all of them.
 - [ ] 21. Convert the 48 MP photo. It ends **Done**. If it fails, open **Settings**, set **Longest
@@ -75,8 +75,8 @@ marked **repeat** already passed on an iPhone in Chrome; do them again, but quic
       out.
 - [ ] 26. **Repeat.** Pick one clip. It is marked **Fast copy**. Press **Convert 1 file**. It takes
       seconds.
-- [ ] 27. **Repeat.** **Share**, then **Save Video** (**iPhone only**) or **Save** (**Android
-      only**). The video plays in the gallery with sound.
+- [ ] 27. **Repeat.** On an iPhone, press **Share**, then **Save Video**. On Android, press **Save**
+      under the file. The video plays in your gallery with sound.
 - [ ] 28. **Repeat.** In **Settings** choose **720p**. Convert the same clip, then press **Convert
       again** until it has run five times. Each ends **Done** and the page never reloads. If it
       does, note on which run.
@@ -140,7 +140,8 @@ Home instead.**
 - [ ] 49. Share a clip, two photos and a PDF together. **Pictures** opens, and it says **1 file is
       waiting in Videos.** and **1 file is waiting in PDFs.** They are there when you open those
       pages.
-- [ ] 50. Press Back, then reload. No file is added twice.
+- [ ] 50. Reload the page. The list is empty and stays empty: the shared files don't come back by
+      themselves.
 - [ ] 51. Share the big clip (1.2 GB). A page may say **Reading the shared files…** for a while,
       then **Videos** opens with it. Report how long it took, or what it said instead.
 - [ ] 52. Start a slow conversion (**720p**, a long clip). While it runs, share a photo to

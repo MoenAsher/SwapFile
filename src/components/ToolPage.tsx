@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
+import { useNotice } from '../app/useNotice'
 import { isIOS } from '../features/media/device'
 import { TOOLS } from '../features/tools'
 import { detectFile } from '../lib/detect'
@@ -102,7 +103,6 @@ export function ToolPage({
 }: Props) {
   const def = TOOLS[tool]
   const navigate = useNavigate()
-  const location = useLocation()
   const allJobs = useQueue((s) => s.jobs)
   const { addDetected, removeJob, clearTool } = useQueue.getState()
   const jobs = allJobs.filter((j) => j.tool === tool)
@@ -124,9 +124,7 @@ export function ToolPage({
   const wide = useMediaQuery('(min-width: 64rem)')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [minimised, setMinimised] = useState(false)
-  const [message, setMessage] = useState(
-    () => (location.state as { notice?: string } | null)?.notice ?? '',
-  )
+  const [message, setMessage] = useState(useNotice())
 
   // Removing a file takes its button away. Unless the focus went elsewhere, it goes to the file
   // that took its place, or to the picker when none is left.
