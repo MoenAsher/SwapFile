@@ -103,8 +103,8 @@ describe('expectedOutputBytes', () => {
     expect(size('flac', { channels: 1 })).toBe(4.8e6)
   })
 
-  it('never exceeds twice the input', () => {
-    expect(expectedOutputBytes(1000, probe, audio('wav'))).toBe(2000)
+  it('never exceeds twice the input, except for sound', () => {
+    expect(expectedOutputBytes(1000, probe, audio('wav'))).toBeGreaterThan(2000)
     expect(expectedOutputBytes(1000, probe, video({ format: 'gif' }))).toBe(2000)
   })
 })

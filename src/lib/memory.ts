@@ -57,7 +57,10 @@ function soundBytes(probe: ProbeResult, settings: AudioSettings, seconds: number
   return format === 'wav' ? pcm : pcm / 2
 }
 
-/** A rough size for the result, for the estimate above. Never more than twice the input. */
+/**
+ * A rough size for the result, for the estimate above. A video never counts for more than twice the
+ * input. Sound can: an MP3 is many times bigger as WAV.
+ */
 export function expectedOutputBytes(
   inputBytes: number,
   probe: ProbeResult,
@@ -67,8 +70,9 @@ export function expectedOutputBytes(
   const kept = seconds !== null && probe.duration ? seconds / probe.duration : 1
   let bytes = inputBytes * kept
   if (settings.kind === 'audio') {
-    if (seconds !== null) bytes = soundBytes(probe, settings, seconds)
-  } else if (settings.format === 'gif' || settings.preset === 'gif') {
+    return Math.round(seconds === null ? bytes : soundBytes(probe, settings, seconds))
+  }
+  if (settings.format === 'gif' || settings.preset === 'gif') {
     bytes *= 2
   } else if (probe.video && videoPathFor(probe, settings) === 'encode') {
     const { width, height } = probe.video
