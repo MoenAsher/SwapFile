@@ -1,0 +1,26 @@
+/*
+ * A strip at the top of the screen, away from the taskbar and the balloons. It is sticky and first
+ * in the column, so it has room of its own: at the top of the page it is over nothing, and whatever
+ * it passes over can be scrolled back out.
+ */
+.host {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  order: -1;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) max(var(--space-1), env(safe-area-inset-right)) var(--space-1)
+    max(var(--gutter), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--ink-2);
+  background: var(--window-2);
+}
+
+.hint button {
+  flex: none;
+}
