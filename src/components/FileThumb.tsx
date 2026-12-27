@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Film } from 'lucide-react'
 import type { Job } from '../queue/types'
+import { isSound } from './AudioPlayer'
 import styles from './FileRow.module.css'
 import { revokeLater } from './lateRevoke'
 
@@ -15,7 +16,8 @@ export function FileThumb({ job }: { job: Job }) {
   const [failed, setFailed] = useState<{ file?: boolean; output?: string }>({})
   const heic = format === 'heic' || format === 'heif'
   // HEIC is swapped at once: few browsers show it, and the JPG is cheaper to draw.
-  const source = output && (heic || failed.file) ? output.blob : file
+  // A result that is only sound has nothing to draw.
+  const source = output && !isSound(output.blob) && (heic || failed.file) ? output.blob : file
   const shown = source === file ? kind : source.type.startsWith('video/') ? 'video' : 'image'
   const Tag = shown === 'image' ? 'img' : shown === 'video' ? 'video' : null
   const broken = source === file ? failed.file : failed.output === output?.url

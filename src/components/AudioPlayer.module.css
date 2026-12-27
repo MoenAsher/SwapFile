@@ -1,0 +1,16 @@
+.player {
+  /* The whole row: narrower than this, Safari leaves only the play button. */
+  grid-column: 1 / -1;
+  padding: var(--space-2) var(--space-3) 0 0;
+}
+
+.player audio {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+}
+
+.missing {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}

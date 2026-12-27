@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { CustomiseDialog } from '../../components/CustomiseDialog'
 import { ToolPage } from '../../components/ToolPage'
 import { videoPathFor } from '../../engines/ffmpeg/buildFfmpegArgs'
@@ -7,23 +6,25 @@ import {
   setBatchVideo,
   useFormat,
   useSettings,
-  videoSettings,
+  videoPageSettings,
   type VideoChoices,
 } from '../../queue/settings'
 import { useQueue } from '../../queue/store'
 import type { Job } from '../../queue/types'
+import { lengthTag } from '../audio/length'
 import type { SettingsFor } from '../media/contracts'
 import { trayText, useMediaEngine } from '../media/engine'
 import { mediaRunner, useRanSettings } from '../media/runner'
 import { withRecovery } from '../media/recovery'
 import { useMemoryGuard } from '../media/useMemoryGuard'
+import { AUDIO_ONLY } from '../tools'
 import { EngineWindow } from './EngineWindow'
 import styles from './VideoPage.module.css'
 import { VideoSettingsControls } from './VideoSettings'
 
 /** The batch as it is now, for every file without settings of its own. */
 function readSettings(batch = batchVideo()): SettingsFor {
-  return (job) => videoSettings((job.settings as VideoChoices | undefined) ?? batch)
+  return (job) => videoPageSettings((job.settings as VideoChoices | undefined) ?? batch)
 }
 
 function BatchSettings() {
@@ -42,23 +43,24 @@ export default function VideoPage() {
     s.jobs.some(
       (j) =>
         j.tool === 'video' &&
+        ((j.settings as VideoChoices | undefined)?.format ?? format) !== AUDIO_ONLY &&
         (j.format === 'mts' || j.format === 'm2ts') &&
         j.probe?.video?.interlaced,
     ),
   )
 
-  // Only the first start is worth a window. One after a cancel would push the list about.
-  const [started, setStarted] = useState(false)
-  if (status.state === 'ready' && !started) setStarted(true)
-
-  /** Which way a file will go, or went, once the engine has looked inside it. */
+  /**
+   * Which way a file will go, or went, once the engine has looked inside it. For one going to
+   * sound alone, how long it is.
+   */
   function path(job: Job): string[] {
+    const used = job.status === 'waiting' ? undefined : ran[job.id]
+    const choices = (job.settings as VideoChoices | undefined) ?? { format, ...video }
+    const settings = used ?? videoPageSettings(choices)
+    if (settings.kind === 'audio') return lengthTag(job)
     // Holds the line's place, or every row would grow under the user's finger.
     if (!job.probe) return job.status === 'failed' ? [] : ['Not checked yet']
     if (!job.probe.video) return []
-    const used = job.status === 'waiting' ? undefined : ran[job.id]
-    const choices = (job.settings as VideoChoices | undefined) ?? { format, ...video }
-    const settings = used?.kind === 'video' ? used : videoSettings(choices)
     const copies = videoPathFor(job.probe, settings) === 'copy'
     return [copies ? 'Fast copy' : 'Re-encode']
   }
@@ -68,7 +70,7 @@ export default function VideoPage() {
     const batch = batchVideo()
     const settingsFor = readSettings(batch)
     if (!(await guard.confirm(jobs, settingsFor))) return undefined
-    return withRecovery(mediaRunner(settingsFor), batch)
+    return withRecovery(mediaRunner(settingsFor), { tool: 'video', batch })
   }
 
   return (
@@ -80,7 +82,7 @@ export default function VideoPage() {
         admit={(jobs) => guard.confirm(jobs, readSettings())}
         status={trayText(status)}
         tags={path}
-        notices={!(started && status.state === 'starting') && <EngineWindow status={status} />}
+        notices={<EngineWindow status={status} kind="video" />}
         hint={interlaced ? 'Looks combed on motion? Turn on Deinterlace (slower).' : undefined}
         customise={(job, onClose) => (
           <CustomiseDialog

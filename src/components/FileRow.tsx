@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { formatBytes, middleSplit } from '../lib/filenames'
 import type { Job } from '../queue/types'
+import { AudioPlayer, isSound } from './AudioPlayer'
 import type { FileRowProps } from './contracts'
 import { FileThumb } from './FileThumb'
 import { Elapsed } from './ElapsedTime'
@@ -93,6 +94,9 @@ export function FileRow({ job, onRemove, note, actions, tags }: Props) {
       )}
       {tags && tags.length > 0 && <p className={styles.note}>{tags.join(' · ')}</p>}
       {note && <p className={styles.note}>{note}</p>}
+      {status === 'done' && output && isSound(output.blob) && (
+        <AudioPlayer key={output.url} blob={output.blob} name={output.name} />
+      )}
       {!running && actions && <div className={styles.actions}>{actions}</div>}
       {running && (
         <div className={styles.progress}>

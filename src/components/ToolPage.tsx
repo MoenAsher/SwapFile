@@ -4,7 +4,7 @@ import { SlidersHorizontal, X } from 'lucide-react'
 import { isIOS } from '../features/media/device'
 import { TOOLS } from '../features/tools'
 import { detectFile } from '../lib/detect'
-import { countFiles, notVideoMessage, rejectedMessage } from '../lib/messages'
+import { countFiles, notAudioMessage, notVideoMessage, rejectedMessage } from '../lib/messages'
 import { useFocusHandover } from '../lib/useFocusHandover'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import type { Runner } from '../queue/contracts'
@@ -13,6 +13,7 @@ import { useFormat, useSettings } from '../queue/settings'
 import { useQueue } from '../queue/store'
 import type { Job, ToolId } from '../queue/types'
 import { AppWindow } from './AppWindow'
+import { isSound } from './AudioPlayer'
 import { applySettings } from './customise'
 import { DropZone } from './DropZone'
 import { FileRow } from './FileRow'
@@ -120,10 +121,13 @@ export function ToolPage({
     if (added) parts.push(`${countFiles(added)} added.`)
     if (withheld) parts.push(`${countFiles(withheld)} not added.`)
     if (rejected.length) {
+      const alone = files.length === 1
       parts.push(
         tool === 'video'
-          ? notVideoMessage(rejected, files.length === 1)
-          : rejectedMessage(rejected, def.heading),
+          ? notVideoMessage(rejected, alone)
+          : tool === 'audio'
+            ? notAudioMessage(rejected, alone)
+            : rejectedMessage(rejected, def.heading),
       )
     }
     setMessage(parts.join(' '))
@@ -155,7 +159,10 @@ export function ToolPage({
         {job.output && (
           <ResultActions
             output={job.output}
-            onPreview={preview && (() => setPreviewing(job.output))}
+            // Sound has its player in the row.
+            onPreview={
+              preview && !isSound(job.output.blob) ? () => setPreviewing(job.output) : undefined
+            }
           />
         )}
         {customise && (

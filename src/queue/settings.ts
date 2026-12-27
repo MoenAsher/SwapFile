@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import {
+  DEFAULT_AUDIO_SETTINGS,
   DEFAULT_VIDEO_SETTINGS,
+  type AudioFormat,
+  type AudioSettings,
+  type ConvertSettings,
   type Trim,
   type VideoFormat,
   type VideoPreset,
@@ -11,7 +15,7 @@ import {
   type ImageFormat,
   type ImageSettings,
 } from '../engines/image/types'
-import { TOOLS } from '../features/tools'
+import { AUDIO_ONLY, TOOLS } from '../features/tools'
 import type { ToolId } from './types'
 
 export const SIZES = ['original', '4096', '2048', '1080', 'custom'] as const
@@ -30,7 +34,29 @@ export type PictureChoices = {
 export type VideoChoices = Pick<
   VideoSettings,
   'preset' | 'shortSide' | 'crf' | 'fps' | 'deinterlace' | 'mute' | 'audioBitrate'
+> & {
+  format: string
+  trimStart: string
+  trimEnd: string
+  /** Used instead of all the above when the format is "Audio only". */
+  audio: AudioChoices
+}
+
+/** The audio choices as the controls hold them. Hidden ones are kept, but never converted with. */
+export type AudioChoices = Pick<
+  AudioSettings,
+  'preset' | 'audioBitrate' | 'channels' | 'sampleRate' | 'normalise'
 > & { format: string; trimStart: string; trimEnd: string }
+
+const NEW_AUDIO: Omit<AudioChoices, 'format'> = {
+  preset: DEFAULT_AUDIO_SETTINGS.preset,
+  audioBitrate: DEFAULT_AUDIO_SETTINGS.audioBitrate,
+  channels: DEFAULT_AUDIO_SETTINGS.channels,
+  sampleRate: DEFAULT_AUDIO_SETTINGS.sampleRate,
+  normalise: DEFAULT_AUDIO_SETTINGS.normalise,
+  trimStart: '',
+  trimEnd: '',
+}
 
 interface SettingsState {
   /** Chosen output format per tool; a tool's first output is its default. */
@@ -40,6 +66,8 @@ interface SettingsState {
   setPictures: (patch: Partial<PictureChoices>) => void
   /** Everything but the format, which lives in `formats`. */
   video: Omit<VideoChoices, 'format'>
+  /** The Audio page's, apart from the format. */
+  audio: Omit<AudioChoices, 'format'>
 }
 
 export const useSettings = create<SettingsState>()((set) => ({
@@ -63,7 +91,9 @@ export const useSettings = create<SettingsState>()((set) => ({
     audioBitrate: DEFAULT_VIDEO_SETTINGS.audioBitrate,
     trimStart: '',
     trimEnd: '',
+    audio: { format: TOOLS.audio.outputs[0]!, ...NEW_AUDIO },
   },
+  audio: NEW_AUDIO,
 }))
 
 export function useFormat(tool: ToolId): string | undefined {
@@ -98,6 +128,17 @@ export function setBatchVideo({ format, ...video }: VideoChoices) {
   useSettings.setState((s) => ({ formats: { ...s.formats, video: format }, video }))
 }
 
+const audioChoicesFrom = ({ formats, audio }: SettingsState): AudioChoices => ({
+  format: formats.audio ?? TOOLS.audio.outputs[0]!,
+  ...audio,
+})
+
+export const batchAudio = () => audioChoicesFrom(useSettings.getState())
+
+export function setBatchAudio({ format, ...audio }: AudioChoices) {
+  useSettings.setState((s) => ({ formats: { ...s.formats, audio: format }, audio }))
+}
+
 /** GIF is one choice whether it is picked as a format or as a preset. */
 export function withFormat(choices: VideoChoices, format: string): VideoChoices {
   const gif = format === 'GIF'
@@ -124,7 +165,10 @@ export function parseTime(text: string): number | null | undefined {
 }
 
 /** An unreadable time, or an end that isn't after the start, trims nothing. */
-export function readTrim({ trimStart, trimEnd }: VideoChoices): Trim {
+export function readTrim({
+  trimStart,
+  trimEnd,
+}: Pick<VideoChoices, 'trimStart' | 'trimEnd'>): Trim {
   const start = parseTime(trimStart)
   const end = parseTime(trimEnd)
   const usable = start !== undefined && end !== undefined && (end === null || end > (start ?? 0))
@@ -145,4 +189,29 @@ export function videoSettings(choices: VideoChoices): VideoSettings {
     audioBitrate,
     trim: readTrim(choices),
   }
+}
+
+/** A choice the controls hide for this format is left out. */
+export function audioSettings(choices: AudioChoices): AudioSettings {
+  const { preset, audioBitrate, channels, sampleRate, normalise } = choices
+  const format = choices.format.toLowerCase() as AudioFormat
+  const lossless = isLossless(choices.format)
+  return {
+    kind: 'audio',
+    format,
+    preset: lossless ? DEFAULT_AUDIO_SETTINGS.preset : preset,
+    audioBitrate: lossless ? null : audioBitrate,
+    channels,
+    sampleRate: format === 'ogg' && sampleRate === 44100 ? null : sampleRate,
+    normalise,
+    trim: readTrim(choices),
+  }
+}
+
+/** WAV and FLAC keep every sample, so there is no quality to choose. */
+export const isLossless = (format: string) => format === 'WAV' || format === 'FLAC'
+
+/** What the Video page converts with: sound alone when that is the chosen format. */
+export function videoPageSettings(choices: VideoChoices): ConvertSettings {
+  return choices.format === AUDIO_ONLY ? audioSettings(choices.audio) : videoSettings(choices)
 }
