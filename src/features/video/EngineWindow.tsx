@@ -13,13 +13,13 @@ interface Props {
 export function EngineWindow({ status, kind }: Props) {
   const [showLog, setShowLog] = useState(false)
   const titleId = useId()
-  // Starting only shows as the end of a download. Alone it is over in a moment, and a window that
-  // comes and goes moves the buttons below it under a finger.
-  const [downloading, setDownloading] = useState(false)
-  if (status.state === 'downloading' && !downloading) setDownloading(true)
-  if (status.state === 'ready' && downloading) setDownloading(false)
-  if (status.state === 'idle' || status.state === 'ready') return null
-  if (status.state === 'starting' && !downloading) return null
+  // A window that goes away moves the buttons below it, and a tap on one of them then misses. So it
+  // only comes for a download, and stays until the page is left.
+  const [shown, setShown] = useState(false)
+  const [ready, setReady] = useState(false)
+  if (status.state === 'downloading' && !shown) setShown(true)
+  if (status.state === 'ready' && !ready) setReady(true)
+  if (status.state !== 'failed' && !shown) return null
 
   return (
     <section className={`window ${styles.engine}`} aria-labelledby={titleId}>
@@ -27,12 +27,14 @@ export function EngineWindow({ status, kind }: Props) {
         <h2 id={titleId}>{kind === 'video' ? 'Video' : 'Audio'} engine</h2>
       </div>
       <div className={styles.body}>
-        <p aria-live="polite">
-          {status.state === 'downloading'
-            ? `Loading ${kind} engine (about ${status.downloadMB} MB, first time only)`
-            : status.state === 'starting'
-              ? 'Starting'
-              : status.message}
+        <p aria-live="polite" className={styles.state}>
+          {status.state === 'failed'
+            ? status.message
+            : status.state === 'downloading'
+              ? `Loading ${kind} engine (about ${status.downloadMB} MB, first time only)`
+              : status.state === 'starting' && !ready
+                ? 'Starting'
+                : 'Ready'}
         </p>
         {status.state === 'failed' ? (
           <>
@@ -52,7 +54,13 @@ export function EngineWindow({ status, kind }: Props) {
           </>
         ) : (
           <SegmentedProgress
-            value={status.state === 'downloading' ? (status.loaded / status.total) * 100 : null}
+            value={
+              status.state === 'downloading'
+                ? (status.loaded / status.total) * 100
+                : ready
+                  ? 100
+                  : null
+            }
             label={`Loading ${kind} engine`}
           />
         )}

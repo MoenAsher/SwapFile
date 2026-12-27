@@ -294,6 +294,28 @@ describe('cancelling', () => {
     expect(jobs('video').map((j) => j.file.name)).toEqual(['b.mp4'])
   })
 
+  it.each(['done', 'failed'] as const)(
+    'keeps a cleared list empty when a cancelled job ends late, %s',
+    async (end) => {
+      add('video', 'a.mp4', 'b.mp4')
+      const { calls, runner } = fake()
+      const run = startRun('video', runner)
+      const url = vi.spyOn(URL, 'createObjectURL')
+      q().clearTool('video')
+      expect(calls[0]!.signal.aborted).toBe(true)
+      expect(useRuns.getState().startedAt.video).toBeUndefined()
+      // The runner had all but finished when the list was cleared.
+      calls[0]!.onProgress(99)
+      if (end === 'done') calls[0]!.resolve()
+      else calls[0]!.reject(new Error('late'))
+      expect(await run).toEqual({ done: 0, failed: 0, cancelled: 1 })
+      await flush()
+      expect(jobs('video')).toEqual([])
+      expect(calls).toHaveLength(1)
+      expect(url).not.toHaveBeenCalled()
+    },
+  )
+
   it('aborts when the tool is cleared, and does not take files added afterwards', async () => {
     add('pictures', 'a.heic', 'b.heic')
     const { calls, runner } = fake()

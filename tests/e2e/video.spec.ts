@@ -359,6 +359,68 @@ test('thumbnails let go of their files without errors', async ({ page }) => {
   await page.waitForTimeout(3500)
 })
 
+for (const files of [1, 4])
+  test(`Clear list works while the engine finishes loading, ${files} listed`, async ({
+    page,
+    context,
+  }) => {
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => (finish = resolve))
+    await context.route('https://cdn.jsdelivr.net/**/*.wasm', async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto('/video')
+    await choose(page, ...Array.from({ length: files }, (_, i) => clip(`${i}.mp4`, 'clip.mp4')))
+    await expect(rows(page)).toHaveCount(files)
+    const engine = page.getByRole('region', { name: 'Video engine' })
+    await expect(engine.getByText(/^Loading video engine/)).toBeVisible()
+
+    // The download ends with the finger already down.
+    const clear = button(page, 'Clear list')
+    await clear.scrollIntoViewIfNeeded()
+    await clear.hover()
+    const before = (await clear.boundingBox())!.y
+    await page.mouse.down()
+    finish()
+    await expect(engine.getByText('Ready', { exact: true })).toBeVisible(SLOW)
+    // Every file has been looked into, which changes its row.
+    await expect(page.getByText('Not checked yet')).toHaveCount(0)
+    expect(Math.abs((await clear.boundingBox())!.y - before)).toBeLessThanOrEqual(1)
+    await page.mouse.up()
+    await expect(rows(page)).toHaveCount(0)
+  })
+
+test('files still being read when the list is cleared stay out of it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = Blob.prototype.arrayBuffer
+    const gate = { hold: false, open: () => {} }
+    Object.assign(window, { gate })
+    Blob.prototype.arrayBuffer = async function () {
+      if (gate.hold) await new Promise<void>((resolve) => (gate.open = resolve))
+      return read.call(this)
+    }
+  })
+  type Gate = { gate: { hold: boolean; open: () => void } }
+  await page.goto('/video')
+  await choose(page, clip('first.mp4', 'clip.mp4'))
+  await expect(rows(page)).toHaveCount(1)
+  await page.evaluate(() => void ((window as unknown as Gate).gate.hold = true))
+  await choose(page, clip('late.mp4', 'clip.mp4'))
+  await button(page, 'Clear list').click()
+  await expect(rows(page)).toHaveCount(0)
+  await page.evaluate(() => {
+    const { gate } = window as unknown as Gate
+    gate.hold = false
+    gate.open()
+  })
+  await page.waitForTimeout(500)
+  await expect(rows(page)).toHaveCount(0)
+  // And the next files are taken as usual.
+  await choose(page, clip('next.mp4', 'clip.mp4'))
+  await expect(rows(page)).toHaveCount(1)
+})
+
 test('a closed preview lets go of its file without errors', async ({ page }) => {
   test.slow()
   await page.goto('/video')

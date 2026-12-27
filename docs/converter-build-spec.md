@@ -2,7 +2,7 @@
 
 > Name: **Swapfile**, one capital. Lowercase `swapfile` in identifiers. It appears only in `src/config.ts`, the manifest and the header.
 
-A mobile-first web app that converts videos, pictures, PDFs and audio **entirely in the browser**. No server, no uploads, no accounts. It's hosted as a static site on Cloudflare Workers (static assets, no Worker script).
+A mobile-first web app that converts videos, pictures, PDFs and audio **entirely in the browser**. No server, no uploads, no accounts. It's hosted as a static site on Cloudflare Workers (static assets, and one tiny handler that turns away misdirected shares, §3).
 
 The main job: getting AVCHD (`.MTS` / `.M2TS`) clips off a digicam and onto a phone as MP4/MOV quickly, with no computer.
 
@@ -68,7 +68,7 @@ No CSS framework. Use plain CSS modules or vanilla-extract with a token file. Ta
 
 3. `wrangler.jsonc` sets `not_found_handling` to `single-page-application`, so every route serves `index.html`. No `_redirects`: Workers rejects `/* /index.html 200` as an infinite loop.
 4. Self-host the fonts (woff2 in `/public/fonts`). No Google Fonts requests, because they'd break COEP and leak visits.
-5. **No backend, no Worker script in v1.**
+5. **No backend.** The only code on the server is `worker/index.ts`, which runs for `/share` alone. A share from Android arrives there only if the site's data was cleared, so that no service worker could take it. It answers a POST at once with a 303 to `/share?reopen=1` and never reads, logs or stores the body. Observability is off in `wrangler.jsonc`.
 
 ---
 

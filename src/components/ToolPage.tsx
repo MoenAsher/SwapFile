@@ -143,10 +143,16 @@ export function ToolPage({
     ;(next ?? filesPanel.current?.querySelector('button'))?.focus({ preventScroll: true })
   }, [ids])
 
+  /** How often the list was cleared. */
+  const clears = useRef(0)
+
   async function add(files: File[], notice?: string) {
+    const before = clears.current
     let items = await Promise.all(
       files.map(async (file) => ({ file, detected: await detectFile(file) })),
     )
+    // Cleared while they were being read, so they go too.
+    if (clears.current !== before) return
     const usable = items.flatMap(({ file, detected: { kind, format } }): Job[] =>
       kind !== 'unknown' && def.kinds.includes(kind)
         ? [{ id: file.name, tool, file, kind, format, status: 'waiting', progress: 0 }]
@@ -187,7 +193,6 @@ export function ToolPage({
   useEffect(() => {
     const held = useQueue.getState().takeHeld(tool)
     // Nothing is set until the files have been looked at.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (held.length) void add(held, message)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -330,6 +335,7 @@ export function ToolPage({
                     type="button"
                     className={`textButton ${styles.clear}`}
                     onClick={() => {
+                      clears.current++
                       silence(tool)
                       combine?.clear()
                       clearTool(tool)
