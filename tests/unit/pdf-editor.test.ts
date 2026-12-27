@@ -110,7 +110,7 @@ describe('PDF editor', () => {
   })
 
   it('converts pictures with the image engine, at quality 90, and lets it go', async () => {
-    const jpeg = readJpeg(new Uint8Array(readFileSync('tests/fixtures/photo.jpg'))).bare
+    const jpeg = readJpeg(new Uint8Array(readFileSync('tests/fixtures/photo.jpg'))).bare!
     const convert = vi.fn(async () => ({ blob: new Blob([jpeg]), width: 80, height: 60 }))
     const { editor, image, options } = setup({ images: { convert } })
     const given = options()

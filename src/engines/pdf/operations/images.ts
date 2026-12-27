@@ -1,6 +1,6 @@
 import { PDFDocument, type PDFImage } from 'pdf-lib'
 import { sniff } from '../../../lib/detect'
-import { ConversionError } from '../../../lib/errors'
+import { ConversionError, UNREADABLE } from '../../../lib/errors'
 import type { FromImagesSettings, PdfResult } from '../types'
 import { named, savePdf } from './load'
 import { pngOrientation, readJpeg } from './picture'
@@ -24,7 +24,7 @@ async function embed(
   const format = sniff(new Uint8Array(await file.slice(0, 1024).arrayBuffer()))
   if (format === 'jpg') {
     const jpeg = readJpeg(new Uint8Array(await file.arrayBuffer()))
-    if (jpeg.orientation <= 1 && jpeg.components !== 4) return doc.embedJpg(jpeg.bare)
+    if (jpeg.bare && jpeg.orientation <= 1 && jpeg.components !== 4) return doc.embedJpg(jpeg.bare)
   }
   if (format === 'png') {
     const bytes = new Uint8Array(await file.arrayBuffer())
@@ -35,7 +35,10 @@ async function embed(
   const converted = await convert(index, wanted)
   if (!converted.ok) throw new ConversionError(converted.message, converted.log)
   const bytes = new Uint8Array(await converted.blob.arrayBuffer())
-  return wanted === 'png' ? doc.embedPng(bytes) : doc.embedJpg(readJpeg(bytes).bare)
+  if (wanted === 'png') return doc.embedPng(bytes)
+  const { bare } = readJpeg(bytes)
+  if (!bare) throw new ConversionError(UNREADABLE, 'No picture data in the converted JPG.')
+  return doc.embedJpg(bare)
 }
 
 function addPage(doc: PDFDocument, image: PDFImage, settings: FromImagesSettings): void {
