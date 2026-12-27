@@ -111,6 +111,7 @@ let problems: string[]
 test.beforeEach(async ({ page, context }) => {
   await serveCore(context)
   problems = []
+  page.on('crash', () => console.log(`CRASHED: ${test.info().title}`))
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') problems.push(m.text())
@@ -280,9 +281,9 @@ test('the list stays still while files are looked into', async ({ page }) => {
   await expect(row(page, 'first.mts')).toContainText('Fast copy', SLOW)
   await button(page, 'Clear list').click()
 
-  // Every place "Clear list" has been, frame by frame, and whether the loading window came back.
+  // Every place "Clear list" has been, frame by frame, and what else has shown.
   await page.evaluate(() => {
-    const seen = { places: new Set<number>(), windows: 0 }
+    const seen = { places: new Set<number>(), windows: 0, hints: 0 }
     Object.assign(window, { seen })
     const look = () => {
       const clear = [...document.querySelectorAll('button')].find(
@@ -291,21 +292,31 @@ test('the list stays still while files are looked into', async ({ page }) => {
       if (clear) seen.places.add(Math.round(clear.getBoundingClientRect().top + scrollY))
       if ([...document.querySelectorAll('h2')].some((h) => h.textContent === 'Video engine'))
         seen.windows++
+      if (document.body.textContent!.includes('Looks combed')) seen.hints++
       requestAnimationFrame(look)
     }
     look()
   })
-  await choose(page, clip('a.mts'), clip('b.mts'), clip('c.mts'))
-  await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
   const seen = () =>
     page.evaluate(() => {
-      const { places, windows } = (window as never)['seen'] as {
+      const { places, windows, hints } = (window as never)['seen'] as {
         places: Set<number>
         windows: number
+        hints: number
       }
-      return { places: places.size, windows }
+      return { places: places.size, windows, hinted: hints > 0 }
     })
-  expect(await seen()).toEqual({ places: 1, windows: 0 })
+  const whole = (name: string) => clip(name, 'progressive.mts')
+  await choose(page, whole('a.mts'), whole('b.mts'), whole('c.mts'))
+  await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
+  expect(await seen()).toEqual({ places: 1, windows: 0, hinted: false })
+
+  // The hint turns up only once a clip proves interlaced, and moves nothing.
+  await button(page, 'Clear list').click()
+  await choose(page, whole('a.mts'), clip('b.mts'), clip('c.mts'))
+  await expect(page.getByText('Looks combed on motion?')).toBeVisible(SLOW)
+  await expect(rows(page).filter({ hasText: 'Fast copy' })).toHaveCount(3, SLOW)
+  expect(await seen()).toEqual({ places: 1, windows: 0, hinted: true })
 
   // Removed in the same moment it appears, so while it is being looked into.
   await page.evaluate(() => {
@@ -497,6 +508,155 @@ test('a 3 GB clip is warned about before anything starts', async ({ page }) => {
   await button(page, 'Convert 1 file').click()
   await warning.getByRole('button', { name: 'Try anyway' }).click()
   await expect(button(page, 'Save huge.mp4')).toBeVisible(SLOW)
+})
+
+test('720p sets the short side of a clip held upright', async ({ page }) => {
+  test.slow()
+  await page.goto('/video')
+  await choose(page, clip('a.mp4', 'upright.mp4'))
+  await inSettings(page, () => page.getByRole('radio', { name: '720p' }).check())
+  await button(page, 'Convert 1 file').click()
+  await expect(button(page, 'Save a.mp4')).toBeVisible(SLOW)
+  const path = await save(page, 'a.mp4')
+  expect(probe(path).video).toMatchObject({ width: 720, height: 1280 })
+  // The turn has been made, so it must not be asked for again.
+  expect(desktop('ffprobe', ['-v', 'error', '-show_streams', path])).not.toContain('rotation=')
+})
+
+test('a large file sent from Home during a run is asked about first', async ({ page }) => {
+  test.slow()
+  await fakeHugeFiles(page)
+  await page.goto('/video')
+  await choose(page, clip('a.mts'), clip('b.mts'), clip('c.mts'))
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert 3 files').click()
+  await expect(row(page, 'a.mts')).toContainText('Converting', SLOW)
+
+  const fromHome = async (...files: Upload[]) => {
+    await page.getByRole('banner').getByRole('link', { name: 'Recast' }).click()
+    await expect(page.getByRole('heading', { name: 'Pick a category' })).toBeVisible()
+    await choose(page, ...files)
+  }
+  const warning = page.getByRole('dialog')
+  await fromHome(clip('huge.mts'))
+  await expect(warning).toContainText('too large')
+  await warning.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('status')).toHaveText('1 file not added.')
+  await expect(rows(page)).toHaveCount(3)
+
+  await fromHome(clip('d.mts'), { ...corrupt, name: 'notes.txt', buffer: Buffer.from('hello') })
+  await expect(rows(page)).toHaveCount(4)
+  await expect(warning).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText(/notes\.txt isn't a type.* 1 file added\./)
+})
+
+/** Reloads in the middle of a conversion, as a page that crashed would come back. */
+async function reloadMidway(page: Page) {
+  page.on('dialog', (dialog) => void dialog.accept())
+  await page.reload()
+}
+
+test('a reload during a conversion offers the files again, with their settings', async ({
+  page,
+}) => {
+  test.slow()
+  await page.goto('/video')
+  await choose(page, clip('done.mts'), clip('a.mts'), clip('b.mts'))
+  await button(page, 'Customise this file: b.mts').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: 'MOV' }).check()
+  await dialog.getByRole('button', { name: 'Use these settings' }).click()
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert 3 files').click()
+  await expect(row(page, 'done.mts')).toContainText('Done', SLOW)
+  await expect(row(page, 'a.mts')).toContainText('Converting')
+  await reloadMidway(page)
+
+  await expect(dialog).toContainText("The page reloaded during a conversion. These files weren't")
+  await expect(dialog.getByRole('listitem')).toHaveText(['a.mts', 'b.mts'])
+  await expect(dialog).toContainText('1 file had finished.')
+  const picking = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: 'Re-add files' }).click()
+  await (await picking).setFiles([clip('a.mts'), clip('b.mts')])
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('2 files added with the same settings.')).toBeVisible()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(row(page, 'b.mts')).toContainText('Custom settings')
+  await expect(row(page, 'a.mts')).not.toContainText('Custom settings')
+  await expect(row(page, 'a.mts')).toContainText('Re-encode', SLOW)
+  await inSettings(page, () =>
+    expect(page.getByRole('radio', { name: 'Smaller file' })).toBeChecked(),
+  )
+
+  // Asked once: nothing is running now, so the next load is an ordinary one.
+  await page.reload()
+  await expect(page.getByText('No files yet.')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(dialog).toHaveCount(0)
+})
+
+test('nothing is offered after a cancel, or while another tab is converting', async ({
+  page,
+  context,
+}) => {
+  test.slow()
+  await page.goto('/video')
+  // Three, so that the run outlasts the look from the other tab.
+  await choose(page, clip('a.mts'), clip('b.mts'), clip('c.mts'))
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert 3 files').click()
+  await expect(row(page, 'a.mts')).toContainText('Converting', SLOW)
+  const other = await context.newPage()
+  await other.goto('/')
+  await other.waitForTimeout(1500)
+  await expect(other.getByRole('dialog')).toHaveCount(0)
+  await other.close()
+
+  // By script: finishing files keep the button moving.
+  await button(page, 'Cancel').evaluate((el: HTMLElement) => el.click())
+  await expect(button(page, 'Cancel')).toHaveCount(0)
+  await page.reload()
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('safer mode is offered in Safari only, and slows re-encodes only', async ({ page }, info) => {
+  test.slow()
+  const safer = page.getByRole('checkbox', { name: 'Use safer mode for re-encodes' })
+  await page.goto('/about')
+  await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible()
+  await expect(safer).toHaveCount(info.project.name === 'iphone' ? 1 : 0)
+
+  await page.goto('/video')
+  await choose(page, clip('a.mts'))
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert 1 file').click()
+  await expect(row(page, 'a.mts')).toContainText('Converting', SLOW)
+  await reloadMidway(page)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(safer).toHaveCount(info.project.name === 'iphone' ? 1 : 0)
+  if (info.project.name !== 'iphone') return
+  await safer.check()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  // Fast copies keep their threads.
+  const tray = page.getByTestId('taskbar')
+  await choose(page, clip('a.mts', 'progressive.mts'))
+  await button(page, 'Convert 1 file').click()
+  await expect(button(page, 'Save a.mp4')).toBeVisible(SLOW)
+  await expect(tray).toContainText('Fast mode')
+  await inSettings(page, () => page.getByRole('radio', { name: '480p' }).check())
+  await inSettings(page, () => page.getByRole('radio', { name: 'Smaller file' }).check())
+  await button(page, 'Convert again').click()
+  await expect(button(page, 'Save a.mp4')).toBeVisible(SLOW)
+  await expect(tray).toContainText('Slow mode')
+
+  await page.goto('/about')
+  await expect(safer).toBeChecked()
+  await safer.uncheck()
+  await page.reload()
+  await expect(safer).not.toBeChecked()
 })
 
 test('one video of three can have settings of its own', async ({ page }) => {

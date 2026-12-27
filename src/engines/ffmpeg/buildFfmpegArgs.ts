@@ -56,17 +56,24 @@ export const outputDuration: OutputDuration = (probe, settings) => {
   return stop === null ? null : stop - (start ?? 0)
 }
 
-/** The height to scale down to, or null when the picture keeps its size. Never enlarges. */
-export function scaledHeight(video: VideoStream, settings: VideoSettings): number | null {
-  const wanted = settings.height ?? presetFor(settings.preset).height
-  if (wanted === null || video.height <= wanted) return null
+/** The short side to scale down to, or null when the picture keeps its size. Never enlarges. */
+export function scaledShortSide(video: VideoStream, settings: VideoSettings): number | null {
+  const wanted = settings.shortSide ?? presetFor(settings.preset).shortSide
+  if (wanted === null || Math.min(video.width, video.height) <= wanted) return null
   return wanted - (wanted % 2)
 }
 
+/** The scale filter for that, or null. The long side follows, rounded to an even number. */
+function scaleFilter(video: VideoStream, settings: VideoSettings): string | null {
+  const side = scaledShortSide(video, settings)
+  if (side === null) return null
+  return video.height > video.width ? `scale=${side}:-2` : `scale=-2:${side}`
+}
+
 export const videoPathFor: VideoPathFor = (probe, settings) => {
-  const { format, preset, height, crf, fps, deinterlace } = settings
+  const { format, preset, shortSide, crf, fps, deinterlace } = settings
   const untouched =
-    preset === 'fast' && height === null && crf === null && fps === null && !deinterlace
+    preset === 'fast' && shortSide === null && crf === null && fps === null && !deinterlace
   if (!untouched || isGif(settings) || format === 'webm') return 'encode'
   if (format === 'mkv') return 'copy'
   const codec = probe.video?.codec
@@ -94,10 +101,10 @@ function pictureArgs(probe: ProbeResult, video: VideoStream, settings: VideoSett
     return ['-c:v', 'copy', ...(apple && video.codec === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
   }
 
-  const height = scaledHeight(video, settings)
+  const scale = scaleFilter(video, settings)
   const filters: string[] = []
   if (settings.deinterlace) filters.push('yadif')
-  if (height !== null) filters.push(`scale=-2:${height}`)
+  if (scale !== null) filters.push(scale)
   // H.264 in yuv420p can't have an odd side.
   else if (format !== 'webm' && (video.width % 2 || video.height % 2)) {
     filters.push('scale=trunc(iw/2)*2:trunc(ih/2)*2')
@@ -118,11 +125,11 @@ function pictureArgs(probe: ProbeResult, video: VideoStream, settings: VideoSett
 }
 
 function gifArgs(video: VideoStream, settings: VideoSettings): string[] {
-  const height = scaledHeight(video, settings)
+  const smaller = scaleFilter(video, settings)
   const scale =
-    settings.height === null
+    settings.shortSide === null
       ? `scale='min(${GIF_WIDTH},iw)':-1:flags=lanczos`
-      : height !== null && `scale=-2:${height}:flags=lanczos`
+      : smaller !== null && `${smaller}:flags=lanczos`
   const filters = [
     settings.deinterlace && 'yadif',
     `fps=${settings.fps ?? GIF_FPS}`,

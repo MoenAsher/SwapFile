@@ -8,6 +8,7 @@ export interface VideoStream {
   index: number
   /** ffmpeg's codec name, e.g. "h264" or "hevc". */
   codec: string
+  /** As shown, once any rotation in the file is applied. ffmpeg's filters see it that way too. */
   width: number
   height: number
   fps: number | null
@@ -44,8 +45,8 @@ export interface VideoSettings {
   kind: 'video'
   format: VideoFormat
   preset: VideoPreset
-  /** Output height. */
-  height: number | null
+  /** Length of the output's short side: 720 is 1280x720, or 720x1280 when upright. */
+  shortSide: number | null
   /** 18 to 32. */
   crf: number | null
   fps: 25 | 30 | null
@@ -71,7 +72,7 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = {
   kind: 'video',
   format: 'mp4',
   preset: 'fast',
-  height: null,
+  shortSide: null,
   crf: null,
   fps: null,
   deinterlace: false,
@@ -118,6 +119,11 @@ export interface RunRequest {
   args: string[]
   /** Length of the output in seconds, for progress. Null reports no progress. */
   duration: number | null
+  /**
+   * True runs it on the single-threaded core, switching to that one first if need be. Otherwise it
+   * runs on the best core this device has.
+   */
+  singleThread?: boolean
 }
 
 export interface RunOptions {

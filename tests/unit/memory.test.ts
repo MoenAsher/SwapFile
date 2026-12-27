@@ -81,6 +81,11 @@ describe('expectedOutputBytes', () => {
   it('shrinks for smaller pictures', () => {
     expect(expectedOutputBytes(1e9, probe, video({ preset: '720p' }))).toBeLessThan(5e8)
     expect(expectedOutputBytes(1e9, probe, video({ preset: 'smaller' }))).toBe(6e8)
+    const upright = { ...probe, video: { ...probe.video!, width: 1080, height: 1920 } }
+    const smaller = video({ preset: '720p' })
+    expect(expectedOutputBytes(1e9, upright, smaller)).toBe(
+      expectedOutputBytes(1e9, probe, smaller),
+    )
   })
 
   it('works from the bitrate for sound', () => {

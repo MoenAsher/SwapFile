@@ -1,5 +1,7 @@
 import { usePage } from '../app/usePage'
 import { APP_NAME } from '../config'
+import { SaferModeCheckbox } from '../features/media/SaferModeCheckbox'
+import { isWebKit } from '../features/media/saferMode'
 import styles from './About.module.css'
 
 export default function About() {
@@ -17,6 +19,16 @@ export default function About() {
         first time you use a tool, the page downloads the program it needs, and then works on the
         files you pick.
       </p>
+      {isWebKit() && (
+        <>
+          <h2>Video in Safari</h2>
+          <p>
+            Safari sometimes reloads the page while a video is being re-encoded. Safer mode avoids
+            that but takes several times longer. Fast copies stay as quick as before.
+          </p>
+          <SaferModeCheckbox />
+        </>
+      )}
     </div>
   )
 }

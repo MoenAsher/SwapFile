@@ -1,4 +1,4 @@
-import { outputDuration, scaledHeight, videoPathFor } from '../engines/ffmpeg/buildFfmpegArgs'
+import { outputDuration, scaledShortSide, videoPathFor } from '../engines/ffmpeg/buildFfmpegArgs'
 import { presetFor } from '../engines/ffmpeg/presets'
 import type { AudioSettings, ConvertSettings, ProbeResult } from '../engines/ffmpeg/types'
 import { formatBytes } from './filenames'
@@ -66,8 +66,9 @@ export function expectedOutputBytes(
   } else if (settings.format === 'gif' || settings.preset === 'gif') {
     bytes *= 2
   } else if (probe.video && videoPathFor(probe, settings) === 'encode') {
-    const height = scaledHeight(probe.video, settings)
-    if (height !== null) bytes *= (height / probe.video.height) ** 2
+    const { width, height } = probe.video
+    const side = scaledShortSide(probe.video, settings)
+    if (side !== null) bytes *= (side / Math.min(width, height)) ** 2
     if (settings.preset === 'smaller') bytes *= 0.6
   }
   return Math.round(Math.min(bytes, inputBytes * 2))

@@ -23,7 +23,7 @@ const CAMERA_CLIP: ProbeResult = {
   audio: null,
 }
 
-const HEIGHTS = [1080, 720, 480]
+const SHORT_SIDES = [1080, 720, 480]
 const FRAME_RATES = [30, 25] as const
 const BITRATES = [96, 128, 192, 256]
 
@@ -84,16 +84,16 @@ export function VideoSettingsControls({ value, onChange }: Props) {
           <label className={styles.field}>
             <span>Resolution</span>
             <select
-              value={value.height ?? ''}
-              onChange={(e) => set({ height: e.target.value ? Number(e.target.value) : null })}
+              value={value.shortSide ?? ''}
+              onChange={(e) => set({ shortSide: e.target.value ? Number(e.target.value) : null })}
             >
-              {/* With nothing chosen, a preset with a height of its own decides. */}
+              {/* With nothing chosen, a preset with a size of its own decides. */}
               <option value="">
-                {preset.height === null ? 'Keep' : `From preset (${preset.height}p)`}
+                {preset.shortSide === null ? 'Keep' : `From preset (${preset.shortSide}p)`}
               </option>
-              {HEIGHTS.map((height) => (
-                <option key={height} value={height}>
-                  {height}p
+              {SHORT_SIDES.map((side) => (
+                <option key={side} value={side}>
+                  {side}p
                 </option>
               ))}
             </select>

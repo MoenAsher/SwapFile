@@ -10,6 +10,13 @@ export interface AddResult {
 
 interface QueueState {
   jobs: Job[]
+  /**
+   * Files sent from Home to a tool in the middle of a run. They wait for the tool's page, which may
+   * have to ask about them before the run can take them.
+   */
+  held: Partial<Record<ToolId, File[]>>
+  hold: (tool: ToolId, files: File[]) => void
+  takeHeld: (tool: ToolId) => File[]
   /** Adds files the tool can take and reports the names of those it can't. */
   addFiles: (tool: ToolId, files: File[]) => Promise<AddResult>
   addDetected: (tool: ToolId, items: { file: File; detected: Detected }[]) => AddResult
@@ -26,6 +33,17 @@ function release(job: Job) {
 
 export const useQueue = create<QueueState>()((set, get) => ({
   jobs: [],
+  held: {},
+
+  hold(tool, files) {
+    set((s) => ({ held: { ...s.held, [tool]: [...(s.held[tool] ?? []), ...files] } }))
+  },
+
+  takeHeld(tool) {
+    const files = get().held[tool] ?? []
+    if (files.length) set((s) => ({ held: { ...s.held, [tool]: undefined } }))
+    return files
+  },
 
   async addFiles(tool, files) {
     const items = await Promise.all(

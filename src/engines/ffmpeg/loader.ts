@@ -73,6 +73,8 @@ export function createLoader(deps: LoaderDeps) {
     listeners.forEach((listener) => listener(next))
   }
 
+  const canThread = () => deps.isolated() && !remembered()
+
   function remembered(): boolean {
     try {
       return singleThread || deps.storage().getItem(REMEMBERED) !== null
@@ -194,9 +196,9 @@ export function createLoader(deps: LoaderDeps) {
     }
   }
 
-  async function startBest(): Promise<LoadedCore> {
+  async function startBest(singleThread: boolean): Promise<LoadedCore> {
     let failedThreads = false
-    if (deps.isolated() && !remembered()) {
+    if (!singleThread && canThread()) {
       const files = await download('mt')
       try {
         return await start('mt', files, MT_START_LIMIT)
@@ -211,9 +213,9 @@ export function createLoader(deps: LoaderDeps) {
     return started
   }
 
-  async function boot(): Promise<LoadedCore> {
+  async function boot(singleThread: boolean): Promise<LoadedCore> {
     try {
-      core = await startBest()
+      core = await startBest(singleThread)
       setStatus({ state: 'ready', mode: core.mode })
       return core
     } catch (error) {
@@ -235,10 +237,17 @@ export function createLoader(deps: LoaderDeps) {
   }
 
   return {
-    load(): Promise<LoadedCore> {
-      if (disposal.signal.aborted) return Promise.reject(disposed())
-      if (core) return Promise.resolve(core)
-      pending ??= boot().finally(() => (pending = null))
+    /**
+     * Without an argument, whichever core is running will do. True asks for the single-threaded
+     * one, false for the best this device has; the wrong one is stopped first.
+     */
+    async load(singleThread?: boolean): Promise<LoadedCore> {
+      while (pending) await pending
+      if (disposal.signal.aborted) throw disposed()
+      const wanted = singleThread === undefined ? null : singleThread || !canThread() ? 'st' : 'mt'
+      if (core && (!wanted || core.mode === wanted)) return core
+      reset()
+      pending = boot(singleThread === true).finally(() => (pending = null))
       return pending
     },
     current: () => core,

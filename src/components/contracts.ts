@@ -38,6 +38,7 @@ export interface MessageDialogProps {
   tone: 'info' | 'warning'
   children: ReactNode
   confirmLabel?: string
+  cancelLabel?: string
   onConfirm: () => void
   /** Omit for a message that only needs OK. */
   onCancel?: () => void

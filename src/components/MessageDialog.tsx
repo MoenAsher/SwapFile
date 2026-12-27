@@ -10,6 +10,7 @@ export function MessageDialog({
   tone,
   children,
   confirmLabel = 'OK',
+  cancelLabel = 'Cancel',
   onConfirm,
   onCancel,
 }: MessageDialogProps) {
@@ -54,7 +55,7 @@ export function MessageDialog({
         </button>
         {onCancel && (
           <button type="button" className="button" onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </button>
         )}
       </div>

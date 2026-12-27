@@ -95,9 +95,13 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
     }
 
     /** Loads the core, opens the file, and leaves the core clean or stopped. */
-    async function withInput<T>(file: File, body: (ffmpeg: FFmpegCore) => Promise<T>): Promise<T> {
+    async function withInput<T>(
+      file: File,
+      body: (ffmpeg: FFmpegCore) => Promise<T>,
+      singleThread?: boolean,
+    ): Promise<T> {
       log.length = 0
-      const core = await step(loader.load())
+      const core = await step(loader.load(singleThread))
       const { ffmpeg } = core
       let release: (() => Promise<unknown>) | undefined
       try {
@@ -185,30 +189,34 @@ export function createFfmpegEngine(overrides: Partial<LoaderDeps> = {}): FfmpegE
       })
     },
 
-    run({ file, args, duration }, { signal, onProgress }) {
+    run({ file, args, duration, singleThread = false }, { signal, onProgress }) {
       return schedule(signal, (job) =>
-        job.withInput(file, async (ffmpeg) => {
-          const path = args.at(-1) ?? ''
-          const type =
-            OUTPUT_MIME[path.slice(path.lastIndexOf('.') + 1) as keyof typeof OUTPUT_MIME]
-          const progress = createProgress(duration, (percent) => {
-            if (!signal.aborted) onProgress(percent)
-          })
-          try {
-            const code = await job.command(
-              ffmpeg,
-              'exec',
-              args,
-              (_type, line) => progress.line(line),
-              progress.time,
-            )
-            if (code !== 0) throw job.failure()
-            return await job.step(readOutput(ffmpeg, path, type))
-          } finally {
-            // After a cancel the core is about to be stopped, output and all.
-            if (!signal.aborted) void ffmpeg.deleteFile(path).catch(() => {})
-          }
-        }),
+        job.withInput(
+          file,
+          async (ffmpeg) => {
+            const path = args.at(-1) ?? ''
+            const type =
+              OUTPUT_MIME[path.slice(path.lastIndexOf('.') + 1) as keyof typeof OUTPUT_MIME]
+            const progress = createProgress(duration, (percent) => {
+              if (!signal.aborted) onProgress(percent)
+            })
+            try {
+              const code = await job.command(
+                ffmpeg,
+                'exec',
+                args,
+                (_type, line) => progress.line(line),
+                progress.time,
+              )
+              if (code !== 0) throw job.failure()
+              return await job.step(readOutput(ffmpeg, path, type))
+            } finally {
+              // After a cancel the core is about to be stopped, output and all.
+              if (!signal.aborted) void ffmpeg.deleteFile(path).catch(() => {})
+            }
+          },
+          singleThread,
+        ),
       )
     },
 

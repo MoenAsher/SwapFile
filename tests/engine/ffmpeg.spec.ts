@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { FfmpegEngine, ProbeResult } from '../../src/engines/ffmpeg/types'
 import { serveCore } from '../support/ffmpeg-core'
 
-const FIXTURES = ['sample.mts', 'sample-188.mts', 'clip.mp4', 'hevc.mp4']
+const FIXTURES = ['sample.mts', 'sample-188.mts', 'clip.mp4', 'hevc.mp4', 'upright.mp4']
 const COPY = ['-i', '/in/input', '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart']
 const SLOW_ENCODE = ['-i', '/in/input', '-c:v', 'libx264', '-preset', 'medium', '-c:a', 'aac']
 const SMALL_ENCODE = ['-i', '/in/input', '-vf', 'scale=-2:180', '-c:v', 'libx264', '-c:a', 'aac']
@@ -91,6 +91,8 @@ const EXPECTED = [
   { container: 'mpegts', video: H264_1080, audio: { codec: 'ac3', channels: 1 } },
   { video: { codec: 'h264', ...PHONE }, audio: { codec: 'aac', sampleRate: 44100 } },
   { video: { codec: 'hevc', ...PHONE }, audio: { codec: 'aac' } },
+  // Stored as 1920x1080 with a quarter turn.
+  { video: { codec: 'h264', width: 1080, height: 1920 }, audio: { codec: 'aac' } },
 ]
 
 for (const threads of [true, false]) {

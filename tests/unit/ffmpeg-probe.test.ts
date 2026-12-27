@@ -56,11 +56,11 @@ const EXPECTED: Record<string, ProbeResult> = {
     audio: null,
   },
   'cover-art': { container: 'mp3', duration: 1.04, video: null, audio: sound(0, 'mp3', 2) },
-  // The size is as stored: the rotation is only applied on the way out.
+  // Stored as 640x360 with a quarter turn.
   rotated: {
     container: MOV,
     duration: 2,
-    video: picture(0, 'h264', 640, 360, 30),
+    video: picture(0, 'h264', 360, 640, 30),
     audio: sound(1, 'aac', 1),
   },
 }
@@ -120,6 +120,17 @@ describe('parseFfprobe', () => {
       },
       audio: { index: 2, codec: 'aac', sampleRate: 48000, channels: null },
     })
+  })
+
+  it.each([
+    [90, 1080, 1920],
+    [-90, 1080, 1920],
+    [270, 1080, 1920],
+    [180, 1920, 1080],
+    [0, 1920, 1080],
+  ])('applies a turn of %s degrees to the size', (rotation, width, height) => {
+    const turned = { ...stream, side_data_list: [{ side_data_type: 'Display Matrix', rotation }] }
+    expect(parseFfprobe(json([turned]))?.video).toMatchObject({ width, height })
   })
 
   it.each([

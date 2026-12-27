@@ -15,14 +15,14 @@ import type { Job } from '../../queue/types'
 import type { SettingsFor } from '../media/contracts'
 import { trayText, useMediaEngine } from '../media/engine'
 import { mediaRunner, useRanSettings } from '../media/runner'
+import { withRecovery } from '../media/recovery'
 import { useMemoryGuard } from '../media/useMemoryGuard'
 import { EngineWindow } from './EngineWindow'
 import styles from './VideoPage.module.css'
 import { VideoSettingsControls } from './VideoSettings'
 
 /** The batch as it is now, for every file without settings of its own. */
-function readSettings(): SettingsFor {
-  const batch = batchVideo()
+function readSettings(batch = batchVideo()): SettingsFor {
   return (job) => videoSettings((job.settings as VideoChoices | undefined) ?? batch)
 }
 
@@ -38,13 +38,12 @@ export default function VideoPage() {
   const format = useFormat('video')!
   const video = useSettings((s) => s.video)
   const ran = useRanSettings()
-  const combed = useQueue((s) =>
+  const interlaced = useQueue((s) =>
     s.jobs.some(
       (j) =>
         j.tool === 'video' &&
         (j.format === 'mts' || j.format === 'm2ts') &&
-        // Shown until the file turns out otherwise, so that the list doesn't move later.
-        (!j.probe || j.probe.video?.interlaced),
+        j.probe?.video?.interlaced,
     ),
   )
 
@@ -65,9 +64,11 @@ export default function VideoPage() {
   }
 
   async function createRunner(jobs: Job[]) {
-    const settingsFor = readSettings()
+    // Read before the question: what was asked about is what runs.
+    const batch = batchVideo()
+    const settingsFor = readSettings(batch)
     if (!(await guard.confirm(jobs, settingsFor))) return undefined
-    return mediaRunner(settingsFor)
+    return withRecovery(mediaRunner(settingsFor), batch)
   }
 
   return (
@@ -79,14 +80,8 @@ export default function VideoPage() {
         admit={(jobs) => guard.confirm(jobs, readSettings())}
         status={trayText(status)}
         tags={path}
-        notices={
-          <>
-            {!(started && status.state === 'starting') && <EngineWindow status={status} />}
-            {combed && (
-              <p className={styles.hint}>Looks combed on motion? Turn on Deinterlace (slower).</p>
-            )}
-          </>
-        }
+        notices={!(started && status.state === 'starting') && <EngineWindow status={status} />}
+        hint={interlaced ? 'Looks combed on motion? Turn on Deinterlace (slower).' : undefined}
         customise={(job, onClose) => (
           <CustomiseDialog
             job={job}

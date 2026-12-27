@@ -182,6 +182,23 @@ describe('re-encode', () => {
     ])
   })
 
+  it('sets the short side, whichever way up the clip is', () => {
+    const scale = (width: number, height: number, changes: Partial<VideoSettings>) =>
+      after(
+        buildFfmpegArgs({ ...mts, video: { ...mts.video!, width, height } }, video(changes)),
+        '-vf',
+      )
+    expect(scale(1080, 1920, { preset: '720p' })).toBe('scale=720:-2')
+    expect(scale(1080, 1920, { shortSide: 480 })).toBe('scale=480:-2')
+    expect(scale(1080, 1080, { preset: '720p' })).toBe('scale=-2:720')
+    expect(scale(1440, 1080, { preset: '720p' })).toBe('scale=-2:720')
+    const upright = { ...mts, video: { ...mts.video!, width: 720, height: 1280 } }
+    expect(buildFfmpegArgs(upright, video({ preset: '720p' }))).not.toContain('-vf')
+    expect(buildFfmpegArgs(upright, video({ format: 'gif', shortSide: 480 })).join(' ')).toContain(
+      'scale=480:-2:flags=lanczos',
+    )
+  })
+
   it('smaller uses CRF 26 and AAC 128k, even from AAC', () => {
     expect(buildFfmpegArgs(phone, video({ preset: 'smaller' }))).toEqual([
       ...IN,
@@ -233,10 +250,10 @@ describe('re-encode', () => {
     ])
   })
 
-  it('orders yadif, scale, fps and lets height override the preset', () => {
+  it('orders yadif, scale, fps and lets the resolution override the preset', () => {
     const args = buildFfmpegArgs(
       mts,
-      video({ preset: '720p', height: 480, deinterlace: true, fps: 25 }),
+      video({ preset: '720p', shortSide: 480, deinterlace: true, fps: 25 }),
     )
     expect(after(args, '-vf')).toBe('yadif,scale=-2:480,fps=25')
   })

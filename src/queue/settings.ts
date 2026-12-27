@@ -29,7 +29,7 @@ export type PictureChoices = {
 /** The video choices as the controls hold them: the trim times are typed by hand. */
 export type VideoChoices = Pick<
   VideoSettings,
-  'preset' | 'height' | 'crf' | 'fps' | 'deinterlace' | 'mute' | 'audioBitrate'
+  'preset' | 'shortSide' | 'crf' | 'fps' | 'deinterlace' | 'mute' | 'audioBitrate'
 > & { format: string; trimStart: string; trimEnd: string }
 
 interface SettingsState {
@@ -55,7 +55,7 @@ export const useSettings = create<SettingsState>()((set) => ({
   setPictures: (patch) => set((s) => ({ pictures: { ...s.pictures, ...patch } })),
   video: {
     preset: DEFAULT_VIDEO_SETTINGS.preset,
-    height: DEFAULT_VIDEO_SETTINGS.height,
+    shortSide: DEFAULT_VIDEO_SETTINGS.shortSide,
     crf: DEFAULT_VIDEO_SETTINGS.crf,
     fps: DEFAULT_VIDEO_SETTINGS.fps,
     deinterlace: DEFAULT_VIDEO_SETTINGS.deinterlace,
@@ -132,12 +132,12 @@ export function readTrim({ trimStart, trimEnd }: VideoChoices): Trim {
 }
 
 export function videoSettings(choices: VideoChoices): VideoSettings {
-  const { format, preset, height, crf, fps, deinterlace, mute, audioBitrate } = choices
+  const { format, preset, shortSide, crf, fps, deinterlace, mute, audioBitrate } = choices
   return {
     kind: 'video',
     format: format.toLowerCase() as VideoFormat,
     preset,
-    height,
+    shortSide,
     crf,
     fps,
     deinterlace,

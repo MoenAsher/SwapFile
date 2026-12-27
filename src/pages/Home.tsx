@@ -5,6 +5,7 @@ import { DropZone } from '../components/DropZone'
 import { MAIN_TOOLS, TOOL_FOR_KIND, TOOLS } from '../features/tools'
 import { detectFile, type Detected } from '../lib/detect'
 import { rejectedMessage } from '../lib/messages'
+import { useRuns } from '../queue/scheduler'
 import { useQueue } from '../queue/store'
 import { CategoryGlyph } from './CategoryGlyph'
 import styles from './Home.module.css'
@@ -45,7 +46,17 @@ export function Home() {
       setMessage(notes.join(' '))
       return
     }
-    for (const [tool, group] of groups) useQueue.getState().addDetected(tool, group)
+    const { addDetected, hold } = useQueue.getState()
+    for (const [tool, group] of groups) {
+      // A run would start these unasked, so the Video page checks their size first.
+      const midRun = tool === 'video' && useRuns.getState().startedAt.video !== undefined
+      if (midRun)
+        hold(
+          tool,
+          group.map(({ file }) => file),
+        )
+      else addDetected(tool, group)
+    }
     for (const [tool, group] of others) {
       const count = group.length === 1 ? '1 file is' : `${group.length} files are`
       notes.push(`${count} waiting in ${TOOLS[tool].label}.`)

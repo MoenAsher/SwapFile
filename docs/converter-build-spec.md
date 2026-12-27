@@ -2,7 +2,7 @@
 
 > Working name: **Recast**. Rename freely; it appears only in `src/config.ts`, the manifest and the header.
 
-A mobile-first web app that converts videos, pictures, PDFs and audio **entirely in the browser**. No server, no uploads, no accounts. It's hosted as a static site on Cloudflare Pages.
+A mobile-first web app that converts videos, pictures, PDFs and audio **entirely in the browser**. No server, no uploads, no accounts. It's hosted as a static site on Cloudflare Workers (static assets, no Worker script).
 
 The main job: getting AVCHD (`.MTS` / `.M2TS`) clips off a digicam and onto a phone as MP4/MOV quickly, with no computer.
 
@@ -48,7 +48,7 @@ No CSS framework. Use plain CSS modules or vanilla-extract with a token file. Ta
 
 ---
 
-## 3. Hosting constraints (Cloudflare Pages)
+## 3. Hosting constraints (Cloudflare Workers static assets)
 
 1. **25 MiB per-file limit.** The ffmpeg core `.wasm` (~31 MB) cannot be bundled. Load it at runtime from a pinned jsDelivr URL with `toBlobURL()`. Option B: host it on Cloudflare R2 behind a custom domain with CORS and `Cross-Origin-Resource-Policy: cross-origin`. Keep the core URL in `src/config.ts` so it's a one-line switch.
 2. **Cross-origin isolation** for the multi-threaded core. `public/_headers`:
@@ -66,9 +66,9 @@ No CSS framework. Use plain CSS modules or vanilla-extract with a token file. Ta
   Cache-Control: public, max-age=31536000, immutable
 ```
 
-3. `public/_redirects`: `/* /index.html 200`.
+3. `wrangler.jsonc` sets `not_found_handling` to `single-page-application`, so every route serves `index.html`. No `_redirects`: Workers rejects `/* /index.html 200` as an infinite loop.
 4. Self-host the fonts (woff2 in `/public/fonts`). No Google Fonts requests, because they'd break COEP and leak visits.
-5. **No backend, no Pages Functions in v1.**
+5. **No backend, no Worker script in v1.**
 
 ---
 
@@ -109,6 +109,7 @@ Every tool uses the same three-step layout so users learn it once:
 - Output filename: `<original-base>.<new-ext>`. On collision, add ` (2)`.
 - Cancel any job, or the whole batch. Cancelling ffmpeg = `ffmpeg.terminate()`, then reload the core lazily for the next job.
 - One failure never stops the batch. Failed rows show a one-line human reason plus a "Details" toggle with the raw log tail.
+- If the page reloads during a video conversion, say which files weren't finished and offer to re-add them with the same settings. In Safari, also offer "safer mode": re-encodes on the single-threaded core, remembered per device, with a toggle on About.
 - Keep the screen awake during long video jobs (`navigator.wakeLock.request('screen')`, released on finish). Warn on `beforeunload` while jobs run.
 - Warn before starting if the total input is likely to exceed device memory (see §7.4).
 
@@ -126,7 +127,7 @@ Every tool uses the same three-step layout so users learn it once:
 |---|---|
 | **Fast — keep quality** (default) | Remux: copy video, convert audio to AAC only if needed. Seconds per clip. |
 | Smaller file | Re-encode H.264 CRF 26, `-preset veryfast`, AAC 128k |
-| 1080p / 720p / 480p | Re-encode with scale, keep aspect ratio (`-vf scale=-2:H`) |
+| 1080p / 720p / 480p | Re-encode with scale, keep aspect ratio. The number is the **short side** after rotation: 720p is 1280x720, or 720x1280 when upright (`scale=-2:720` or `scale=720:-2`) |
 | GIF | 480px wide, 12 fps, palette pass |
 
 **Advanced:** resolution, CRF (18–32 slider labelled "Better quality ↔ Smaller file"), frame rate (keep/30/25), **Deinterlace** toggle, mute audio, audio bitrate, trim start/end (simple time inputs; uses `-ss`/`-to` with stream copy when on the fast path).
@@ -136,7 +137,7 @@ Every tool uses the same three-step layout so users learn it once:
 - Video is H.264 or HEVC, target is MP4/MOV, and no scale/fps/deinterlace/CRF option is set → `-c:v copy`.
 - Audio is AAC → `-c:a copy`. Otherwise (AC-3 is typical on AVCHD) → `-c:a aac -b:a 192k`.
 - MP4/MOV outputs always get `-movflags +faststart`. HEVC copied into MP4/MOV gets `-tag:v hvc1` so iOS plays it.
-- AVCHD 1080i is interlaced. The fast path keeps it as-is, which phones play fine. The Deinterlace toggle forces a re-encode with `-vf yadif`. Show a hint on MTS inputs: "Looks combed on motion? Turn on Deinterlace (slower)."
+- AVCHD 1080i is interlaced. The fast path keeps it as-is, which phones play fine. The Deinterlace toggle forces a re-encode with `-vf yadif`. Once the probe finds an MTS clip interlaced, show a hint below the file list: "Looks combed on motion? Turn on Deinterlace (slower)."
 - Show which path a row will take: a small "Fast copy" or "Re-encode" label so the user knows why one file is slow.
 
 All command building lives in one **pure function** `buildFfmpegArgs(probe, settings): string[]` with full unit tests (§12).
@@ -360,7 +361,7 @@ iPhone Safari (latest iOS), Android Chrome, desktop Chrome/Firefox/Safari. Speci
 
 ## 13. Milestones
 
-1. **Scaffold:** Vite + React + TS, routing, tokens, fonts, `_headers`, `_redirects`, layout, Home, shared DropZone/FileRow/BottomBar/Sheet, queue store. Deploy to Pages preview.
+1. **Scaffold:** Vite + React + TS, routing, tokens, fonts, `_headers`, layout, Home, shared DropZone/FileRow/BottomBar/Sheet, queue store. Deploy a preview.
 2. **Pictures:** image worker, HEIC decode, encoders, metadata, zip, share.
 3. **Video:** ffmpeg loader (mt/st), probe, `buildFfmpegArgs` + tests, smart path, progress, cancel, memory guard, wake lock.
 4. **Audio:** presets on the same ffmpeg worker.

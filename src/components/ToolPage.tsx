@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { TOOLS } from '../features/tools'
@@ -50,6 +50,8 @@ interface Props {
   tags?: (job: Job) => string[]
   /** Anything to say above the file list. */
   notices?: ReactNode
+  /** A hint for below the file list, where turning up late moves nothing. */
+  hint?: string
   /** Tray text in the taskbar. */
   status?: string
   /** Shows a finished file in a dialog. */
@@ -66,6 +68,7 @@ export function ToolPage({
   customise,
   tags,
   notices,
+  hint,
   status,
   preview,
 }: Props) {
@@ -94,7 +97,7 @@ export function ToolPage({
     () => (location.state as { notice?: string } | null)?.notice ?? '',
   )
 
-  async function add(files: File[]) {
+  async function add(files: File[], notice?: string) {
     let items = await Promise.all(
       files.map(async (file) => ({ file, detected: await detectFile(file) })),
     )
@@ -110,12 +113,21 @@ export function ToolPage({
       items = items.filter(({ file }) => !usable.some((job) => job.file === file))
     }
     const { added, rejected } = addDetected(tool, items)
-    const parts = []
+    const parts = notice ? [notice] : []
     if (added) parts.push(`${countFiles(added)} added.`)
     if (withheld) parts.push(`${countFiles(withheld)} not added.`)
     if (rejected.length) parts.push(rejectedMessage(rejected, def.heading))
     setMessage(parts.join(' '))
   }
+
+  // Once, on arrival: only Home holds files back, and it isn't open at the same time.
+  useEffect(() => {
+    const held = useQueue.getState().takeHeld(tool)
+    // Nothing is set until the files have been looked at.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (held.length) void add(held, message)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function convert() {
     if (!createRunner) return
@@ -243,6 +255,7 @@ export function ToolPage({
                   >
                     Clear list
                   </button>
+                  {hint && <p className={styles.hint}>{hint}</p>}
                 </>
               )}
             </section>

@@ -34,7 +34,7 @@ class FakeEngine {
   state: EngineStatus = { state: 'idle' }
   listeners = new Set<(status: EngineStatus) => void>()
   probes: { name: string; answer: (p?: ProbeResult) => void; fail: (e: unknown) => void }[] = []
-  runs: { args: string[]; duration: number | null }[] = []
+  runs: RunRequest[] = []
   onRun = async (_request: RunRequest, _options: RunOptions) => new Blob(['out'])
   loadFails = false
 
@@ -297,6 +297,24 @@ describe('the runner', () => {
     expect(jobs()[0]).toMatchObject({ status: 'done', probe: PROBE, note: undefined })
     expect(jobs()[0]!.output!.name).toBe('a.mp4')
     expect(engine().runs[0]!.duration).toBe(3)
+  })
+
+  it('keeps re-encodes to one thread in safer mode, and only those', async () => {
+    const { setSaferMode } = await import('../../src/features/media/saferMode')
+    withProbe()
+    await fake(async () => new Blob(['out']))
+    for (const [safer, preset] of [
+      [false, '720p'],
+      [true, '720p'],
+      [true, 'fast'],
+    ] as const) {
+      setSaferMode(safer)
+      app.scheduler.resetJobs('video')
+      await convert({ preset })
+    }
+    setSaferMode(false)
+    // Without a page open, each run gets an engine of its own.
+    expect(engines.flatMap((e) => e.runs).map((r) => r.singleThread)).toEqual([false, true, false])
   })
 
   it('says how large the file is when memory runs out, keeping the log', async () => {

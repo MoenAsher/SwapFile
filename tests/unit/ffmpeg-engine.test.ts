@@ -255,6 +255,40 @@ describe('loading', () => {
     expect(world.fetched).toHaveLength(2)
   })
 
+  it('switches to one thread for a run that asks, and back for the next that does not', async () => {
+    const { engine, world } = setup()
+    const encode = (singleThread?: boolean) =>
+      engine.run(
+        { file, args: ['/out/output.mp4'], duration: 10, singleThread },
+        { signal: new AbortController().signal, onProgress: () => {} },
+      )
+    const modes = () => world.cores.map((c) => c.mode)
+    await engine.probe(file)
+    await encode()
+    expect(modes()).toEqual(['mt'])
+    await encode(true)
+    await encode(true)
+    // A probe makes do with whichever core is running.
+    await engine.probe(file)
+    await engine.load()
+    expect(modes()).toEqual(['mt', 'st'])
+    expect(world.cores[0]!.terminated).toBe(true)
+    expect(engine.status()).toEqual({ state: 'ready', mode: 'st' })
+    await encode()
+    expect(modes()).toEqual(['mt', 'st', 'mt'])
+    // Each core was downloaded once.
+    expect(world.fetched).toHaveLength(4)
+    // Being asked for isn't the same as threads having failed.
+    expect(world.stored.size).toBe(0)
+  })
+
+  it('stays on one thread where threads cannot be used', async () => {
+    const { engine, world } = setup({ isolated: () => false })
+    await engine.probe(file)
+    await run(engine)
+    expect(world.cores.map((c) => c.mode)).toEqual(['st'])
+  })
+
   it('lets a probe be cancelled while loading', async () => {
     const { engine, world } = setup()
     let finish = () => {}

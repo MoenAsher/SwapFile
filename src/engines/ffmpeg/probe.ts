@@ -20,6 +20,12 @@ const round = (value: number) => Math.round(value * 100) / 100
 const positive = (value: number): number | null =>
   Number.isFinite(value) && value > 0 ? value : null
 
+/** A quarter turn swaps the sides. Phones store upright clips lying down, with a turn noted. */
+function shown(width: number, height: number, rotation = 0) {
+  const sideways = Math.abs((Math.abs(rotation) % 180) - 90) < 1
+  return sideways ? { width: height, height: width } : { width, height }
+}
+
 interface FfprobeStream {
   index?: number
   codec_type?: string
@@ -32,6 +38,7 @@ interface FfprobeStream {
   sample_rate?: string
   channels?: number
   disposition?: { attached_pic?: number }
+  side_data_list?: { rotation?: number }[]
 }
 
 interface FfprobeOutput {
@@ -65,8 +72,7 @@ export function parseFfprobe(json: string): ProbeResult | null {
     video = {
       index,
       codec,
-      width,
-      height,
+      ...shown(width, height, picture.side_data_list?.find((d) => d.rotation)?.rotation),
       fps: rate(picture.avg_frame_rate) ?? rate(picture.r_frame_rate),
       interlaced: ['tt', 'bb', 'tb', 'bt'].includes(order ?? ''),
     }
@@ -113,6 +119,8 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
   let duration: number | null = null
   let video: VideoStream | null = null
   let audio: AudioStream | null = null
+  /** Whether the lines being read describe the video found. */
+  let inVideo = false
 
   for (const line of lines) {
     const input = /^Input #0, (.+), from /.exec(line)
@@ -127,7 +135,16 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
     }
 
     const stream = /^\s*Stream #0:(\d+)(?:\[\w+\])?(?:\([^)]*\))?: (Video|Audio): (.*)$/.exec(line)
-    if (!stream) continue
+    if (!stream) {
+      const turn = /^\s*displaymatrix: rotation of (-?[\d.]+) degrees/.exec(line)
+      if (turn && video && inVideo) {
+        const stored: VideoStream = video
+        video = { ...stored, ...shown(stored.width, stored.height, Number(turn[1])) }
+        inVideo = false
+      }
+      continue
+    }
+    inVideo = false
     const [, index, kind, rest = ''] = stream
     const plain = withoutNotes(rest)
     const codec = /^\w+/.exec(plain)?.[0]
@@ -136,6 +153,7 @@ export function parseProbeLog(lines: readonly string[]): ProbeResult | null {
     if (kind === 'Video') {
       const size = /, (\d+)x(\d+)\b/.exec(plain)
       if (video || !size || rest.includes('(attached pic)')) continue
+      inVideo = true
       const fps = / ([\d.]+) fps\b/.exec(plain) ?? / ([\d.]+) tbr\b/.exec(plain)
       video = {
         index: Number(index),

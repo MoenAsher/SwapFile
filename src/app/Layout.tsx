@@ -1,11 +1,15 @@
-import { Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { ToastHost } from '../components/ToastHost'
 import { APP_NAME } from '../config'
+import { readUnfinished } from '../features/media/recovery'
 import { MAIN_TOOLS, TOOLS } from '../features/tools'
 import styles from './Layout.module.css'
 
+const RecoveryDialog = lazy(() => import('../features/media/RecoveryDialog'))
+
 export function Layout() {
+  const [unfinished] = useState(readUnfinished)
   // A file dropped outside a drop zone would otherwise replace the app with that file.
   useEffect(() => {
     const block = (e: DragEvent) => e.preventDefault()
@@ -45,6 +49,11 @@ export function Layout() {
         <Link to="/about">How it works</Link>
       </footer>
       <ToastHost />
+      {unfinished && (
+        <Suspense>
+          <RecoveryDialog unfinished={unfinished} />
+        </Suspense>
+      )}
     </div>
   )
 }

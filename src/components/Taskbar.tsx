@@ -39,8 +39,8 @@ export function Taskbar({ children, status, runningSince }: TaskbarProps) {
       {children}
       {slow && (
         <p id={explanationId} className={styles.explanation} hidden={!explaining}>
-          This browser can only use one processor core here, so converting takes longer. Fast copies
-          are still quick.
+          Only one processor core is in use, so converting takes longer. Fast copies are still
+          quick.
         </p>
       )}
       {(status || runningSince !== undefined) && (

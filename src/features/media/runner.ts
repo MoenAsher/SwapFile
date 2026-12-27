@@ -12,6 +12,7 @@ import { tooLargeMessage } from '../../lib/memory'
 import type { MediaRunner } from './contracts'
 import { isMobile } from './device'
 import { abortable, loadEngine, probeFor } from './engine'
+import { saferMode } from './saferMode'
 
 const RE_ENCODED = "Re-encoded, because this clip can't be cut without it."
 
@@ -55,8 +56,14 @@ export const mediaRunner: MediaRunner =
         useRanSettings.setState({ [job.id]: using })
         const args = buildFfmpegArgs(probe, using)
         const path = args.at(-1) ?? ''
+        const encodes = using.kind === 'video' && videoPathFor(probe, using) === 'encode'
         const blob = await engine.run(
-          { file: job.file, args, duration: outputDuration(probe, using) },
+          {
+            file: job.file,
+            args,
+            duration: outputDuration(probe, using),
+            singleThread: encodes && saferMode(),
+          },
           { signal, onProgress: report },
         )
         return { blob, ext: path.slice(path.lastIndexOf('.') + 1) }
